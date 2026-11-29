@@ -157,9 +157,9 @@ function DepositDetail({ s, onViewProof }) {
                 <img src={d.proofUrl} alt="Bukti setoran tunai" loading="lazy" className="max-h-72 w-full object-contain" />
               </button>
             ) : (
-              <a href={d.proofUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-[#5f1340] hover:bg-slate-50">
+              <button type="button" onClick={() => onViewProof({ url: d.proofUrl, label: "Bukti setoran tunai" })} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-[#5f1340] hover:bg-slate-50">
                 <HiOutlinePhoto className="h-4 w-4" /> Buka bukti
-              </a>
+              </button>
             )}
           </div>
         ) : null

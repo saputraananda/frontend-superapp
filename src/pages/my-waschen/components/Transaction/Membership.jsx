@@ -19,6 +19,7 @@ import PageHero from "../PageHero";
 import CutoffPeriodFilter from "../CutoffPeriodFilter";
 import useCutoffPeriod from "../../hooks/useCutoffPeriod";
 import { fmtDateShort, FILTER_SECTION, TABLE_SECTION } from "../../utils/hrisUtils";
+import { ProofLink } from "./proofLink";
 
 const PAGE_SIZE_OPTIONS = [25, 50, 100, "all"];
 
@@ -131,9 +132,9 @@ function PaymentHistory({ customerId, onLoaded }) {
             </div>
             <p className="w-28 shrink-0 text-right text-sm font-bold text-emerald-700">{formatRupiah(r.amount)}</p>
             {url ? (
-              <a href={url} target="_blank" rel="noopener noreferrer" title="Lihat bukti pembayaran" className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white hover:border-[#5f1340]/40">
+              <ProofLink url={url} label="Bukti pembayaran membership" className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white hover:border-[#5f1340]/40">
                 {isImage ? <img src={url} alt="Bukti pembayaran" loading="lazy" className="h-full w-full object-cover" /> : <HiOutlinePaperClip className="h-4 w-4 text-slate-400" />}
-              </a>
+              </ProofLink>
             ) : (
               <span className="hidden h-10 w-10 shrink-0 sm:block" aria-hidden />
             )}

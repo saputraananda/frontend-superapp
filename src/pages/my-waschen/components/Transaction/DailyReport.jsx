@@ -20,6 +20,7 @@ import PageHero from "../PageHero";
 import { MultiSelect } from "../HrisOutletRoleFilter";
 import { FilterScroll, FilterPill, ExportExcelButton } from "../HRIS/hrisShared";
 import { FILTER_SECTION, fmtEmployeeName } from "../../utils/hrisUtils";
+import { ProofLink } from "./proofLink";
 
 function cn(...classes) {
   return classes.filter(Boolean).join(" ");
@@ -244,9 +245,9 @@ function DepositSection({ deposit }) {
             Oleh <strong>{fmtEmployeeName(deposit.uploadedByName)}</strong> · {fmtDateTime(deposit.uploadedAt)}
           </span>
           {deposit.proofUrl && (
-            <a href={deposit.proofUrl} target="_blank" rel="noopener noreferrer" className="font-black text-[#5f1340] underline">
+            <ProofLink url={deposit.proofUrl} label="Bukti setoran tunai" className="font-black text-[#5f1340] underline">
               Lihat Bukti
-            </a>
+            </ProofLink>
           )}
           {deposit.notes && <span className="text-slate-600">Catatan: {deposit.notes}</span>}
         </div>

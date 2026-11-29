@@ -27,6 +27,7 @@ import PageHero from "../PageHero";
 import CutoffPeriodFilter from "../CutoffPeriodFilter";
 import useCutoffPeriod from "../../hooks/useCutoffPeriod";
 import { fmtDateShort, FILTER_SECTION, TABLE_SECTION } from "../../utils/hrisUtils";
+import { ProofLink } from "./proofLink";
 
 const PAGE_SIZE = 50;
 
@@ -191,11 +192,11 @@ function MembershipPayments({ customerId }) {
           return (
             <li key={r.id} className="flex items-center gap-3">
               {url ? (
-                <a href={url} target="_blank" rel="noopener noreferrer" title="Lihat bukti pembayaran" className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white hover:border-[#5f1340]/40">
+                <ProofLink url={url} label="Bukti pembayaran top-up" className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white hover:border-[#5f1340]/40">
                   {isImage
                     ? <img src={url} alt="Bukti pembayaran" loading="lazy" className="h-full w-full object-cover" />
                     : <HiOutlinePaperClip className="h-4 w-4 text-slate-400" />}
-                </a>
+                </ProofLink>
               ) : (
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-dashed border-slate-200 text-[9px] text-slate-400">Tanpa bukti</span>
               )}

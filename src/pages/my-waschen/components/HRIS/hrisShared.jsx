@@ -105,6 +105,7 @@ export function SortTh({ col, label, sort, onSort, className = "", align = "star
 export function PhotoViewerModal({ open, url, label, onClose, closeOnBackdrop = true }) {
   if (!open || !url) return null;
   const isImage = /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(url);
+  const isPdf = /\.pdf(\?|$)/i.test(url);
   return createPortal(
     <div data-modal-root className="fixed inset-0 z-[120] flex items-center justify-center overflow-hidden overscroll-none bg-slate-900/75 p-4 backdrop-blur-sm" onClick={closeOnBackdrop ? onClose : undefined}>
       <div className="relative inline-flex max-w-[94vw]" onClick={(e) => e.stopPropagation()}>
@@ -113,6 +114,9 @@ export function PhotoViewerModal({ open, url, label, onClose, closeOnBackdrop = 
         </button>
         {isImage ? (
           <img src={url} alt={label || "Preview"} className="max-h-[84vh] w-auto max-w-[94vw] rounded-2xl object-contain shadow-2xl" />
+        ) : isPdf ? (
+          // PDF ditampilkan di modal (bukan tab baru)
+          <iframe title={label || "Dokumen"} src={url} className="h-[84vh] w-[min(94vw,820px)] rounded-2xl bg-white shadow-2xl" />
         ) : (
           <div className="bg-white rounded-2xl p-8 text-center shadow-2xl max-w-sm">
             <HiOutlinePhoto className="h-12 w-12 text-slate-300 mx-auto mb-3" />

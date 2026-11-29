@@ -752,6 +752,32 @@ export default function DetailTransaction() {
   const items = useMemo(() => data?.items || [], [data]);
   const paymentLogs = data?.paymentLogs || [];
   const remaining = Math.max(0, (order?.grandTotal || 0) - (order?.paidAmount || 0));
+  // Semua bukti bayar per pembayaran (tr_payment_log); bukti nota lama yang belum tertaut ke log ikut ditampilkan
+  const proofGallery = (() => {
+    const list = [];
+    paymentLogs.forEach((l) => {
+      if (!l.payment_proof_url) return;
+      const url = waschenPosUploadUrl(l.payment_proof_url);
+      const voided = l.log_type === "Dibatalkan";
+      const type = voided ? "Dibatalkan" : l.log_type || "Bayar";
+      list.push({
+        key: `log-${l.id}`, url, voided,
+        isImage: /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(url),
+        short: `${type} ${fmtIDR(l.amount)}`,
+        title: `Bukti ${type} — ${fmtIDR(l.amount)} · ${fmtDate(l.created_at)}`,
+      });
+    });
+    if (order?.paymentProofUrl && !paymentLogs.some((l) => l.payment_proof_url === order.paymentProofUrl)) {
+      const url = waschenPosUploadUrl(order.paymentProofUrl);
+      list.push({
+        key: "nota", url, voided: false,
+        isImage: /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(url),
+        short: "Bukti nota",
+        title: "Bukti pembayaran nota",
+      });
+    }
+    return list;
+  })();
   const paidPct = order?.grandTotal ? Math.min(100, Math.round(((order.paidAmount || 0) / order.grandTotal) * 100)) : 0;
   const cancelled = Number(order?.workStatus) <= 0 && order != null;
   // Phase 20: parfum per item (+) & Kemasan Go-Green (−) dari snapshot tr_transaction_detail
@@ -1185,13 +1211,60 @@ export default function DetailTransaction() {
 
             {/* Riwayat pembayaran */}
             <Card title="Riwayat pembayaran" icon={HiOutlineBanknotes} bodyClassName="px-4 py-3">
+              {/* Ringkasan bayar + semua bukti dalam satu baris, klik = modal */}
+              {paymentLogs.length > 0 && (
+                <div className="mb-3 grid grid-cols-3 gap-1.5 text-center">
+                  <div className="rounded-lg bg-slate-50 px-1.5 py-1.5">
+                    <p className="text-[9px] font-bold uppercase text-slate-400">Tagihan</p>
+                    <p className="text-[11px] font-black tabular-nums text-slate-800">{fmtIDR(order.grandTotal)}</p>
+                  </div>
+                  <div className="rounded-lg bg-emerald-50 px-1.5 py-1.5">
+                    <p className="text-[9px] font-bold uppercase text-emerald-600">Dibayar</p>
+                    <p className="text-[11px] font-black tabular-nums text-emerald-800">{fmtIDR(order.paidAmount)}</p>
+                  </div>
+                  <div className={cn("rounded-lg px-1.5 py-1.5", remaining > 0 ? "bg-rose-50" : "bg-slate-50")}>
+                    <p className={cn("text-[9px] font-bold uppercase", remaining > 0 ? "text-rose-500" : "text-slate-400")}>Sisa</p>
+                    <p className={cn("text-[11px] font-black tabular-nums", remaining > 0 ? "text-rose-700" : "text-slate-500")}>{fmtIDR(remaining)}</p>
+                  </div>
+                </div>
+              )}
+              {proofGallery.length > 0 && (
+                <div className="mb-3">
+                  <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Bukti pembayaran ({proofGallery.length})</p>
+                  <div className="flex gap-2 overflow-x-auto pb-1">
+                    {proofGallery.map((p) => (
+                      <button
+                        key={p.key}
+                        type="button"
+                        onClick={() => setPhotoViewer({ url: p.url, label: p.title })}
+                        className="w-[76px] shrink-0 text-left"
+                        title={p.title}
+                      >
+                        <span className="block h-[76px] w-[76px] overflow-hidden rounded-lg border border-slate-200 bg-white transition hover:border-[#5f1340]/40">
+                          {p.isImage
+                            ? <img src={p.url} alt={p.title} loading="lazy" className={cn("h-full w-full object-cover", p.voided && "opacity-50 grayscale")} />
+                            : <span className="flex h-full w-full items-center justify-center text-[10px] font-black text-rose-600">PDF</span>}
+                        </span>
+                        <span className={cn("mt-0.5 block truncate text-[9px] font-bold", p.voided ? "text-slate-400 line-through" : "text-slate-600")}>{p.short}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {paymentLogs.length === 0 ? (
                 <p className="py-3 text-center text-xs text-slate-400">Belum ada log pembayaran</p>
               ) : (
                 <ol className="relative ml-1.5 space-y-3 border-l-2 border-slate-100 pl-4">
-                  {paymentLogs.map((log) => {
+                  {paymentLogs.map((log, idx) => {
                     const voided = log.log_type === "Dibatalkan";
                     const isPay = Number(log.amount) > 0 && !voided;
+                    // Bukti per pembayaran (tr_payment_log). Data lama: bukti hanya di nota → pembayaran aktif terakhir.
+                    const isLastActive = isPay && paymentLogs.slice(idx + 1).every((l) => l.log_type === "Dibatalkan" || !(Number(l.amount) > 0));
+                    const rawProof = log.payment_proof_url
+                      || (isLastActive && order.paymentProofUrl && !paymentLogs.some((l) => l.payment_proof_url === order.paymentProofUrl)
+                        ? order.paymentProofUrl : null);
+                    const proofUrl = rawProof ? waschenPosUploadUrl(rawProof) : null;
+                    const proofIsImage = /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(proofUrl || "");
                     return (
                       <li key={log.id || `${log.log_type}-${log.created_at}`} className="relative">
                         <span className={cn("absolute -left-[22px] top-1 h-3 w-3 rounded-full border-2 border-white", voided ? "bg-slate-300" : isPay ? "bg-emerald-500" : "bg-amber-400")} />
@@ -1203,6 +1276,23 @@ export default function DetailTransaction() {
                           {[log.payment_method, log.cashier_name ? fmtEmployeeName(log.cashier_name) : null].filter(Boolean).join(" · ") || "—"}
                         </p>
                         <p className="text-[10px] text-slate-400">{fmtDate(log.created_at)}</p>
+                        {proofUrl ? (
+                          <button
+                            type="button"
+                            onClick={() => setPhotoViewer({ url: proofUrl, label: `Bukti ${voided ? "pembayaran dibatalkan" : log.log_type || "bayar"} — ${fmtIDR(log.amount)}` })}
+                            className="mt-1.5 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-1 pr-2.5 text-[10px] font-bold text-[#5f1340] transition hover:border-[#5f1340]/40"
+                            title="Lihat bukti pembayaran"
+                          >
+                            {proofIsImage ? (
+                              <img src={proofUrl} alt="Bukti pembayaran" loading="lazy" className="h-10 w-10 rounded-md object-cover" />
+                            ) : (
+                              <span className="flex h-10 w-10 items-center justify-center rounded-md bg-slate-50 text-[9px] font-black text-slate-500">PDF</span>
+                            )}
+                            Lihat bukti
+                          </button>
+                        ) : isPay ? (
+                          <p className="mt-1 text-[10px] italic text-slate-400">Tanpa bukti</p>
+                        ) : null}
                       </li>
                     );
                   })}
