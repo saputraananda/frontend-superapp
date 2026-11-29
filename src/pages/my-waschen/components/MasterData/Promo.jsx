@@ -70,8 +70,9 @@ function DiscountBadge({ type, value, max }) {
   return <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">{formatRupiah(value)}</span>;
 }
 
-const MEMBER_TIERS = ["Gold", "Platinum", "Diamond"];
+const MEMBER_TIERS = ["KOL", "Gold", "Platinum", "Diamond"];
 const TIER_STYLE = {
+  KOL: "border-pink-200 bg-pink-50 text-pink-700",
   Gold: "border-amber-200 bg-amber-50 text-amber-700",
   Platinum: "border-slate-300 bg-slate-100 text-slate-700",
   Diamond: "border-sky-200 bg-sky-50 text-sky-700",

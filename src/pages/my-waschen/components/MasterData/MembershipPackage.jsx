@@ -45,7 +45,7 @@ function StatusBadge({ isActive }) {
 }
 
 function TierBadge({ tier }) {
-  const colors = { Gold: "bg-amber-50 text-amber-700 border-amber-200", Platinum: "bg-slate-100 text-slate-700 border-slate-300", Diamond: "bg-cyan-50 text-cyan-700 border-cyan-200" };
+  const colors = { KOL: "bg-pink-50 text-pink-700 border-pink-200", Gold: "bg-amber-50 text-amber-700 border-amber-200", Platinum: "bg-slate-100 text-slate-700 border-slate-300", Diamond: "bg-cyan-50 text-cyan-700 border-cyan-200" };
   return (
     <span className={cn("inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold border", colors[tier] || colors.Gold)}>
       <HiOutlineSparkles className="h-3 w-3" />{tier}
@@ -141,6 +141,7 @@ export default function MembershipPackage() {
   const stats = useMemo(() => ({
     total: data.length,
     active: data.filter((d) => Number(d.is_active) === 1).length,
+    kol: data.filter((d) => d.tier === "KOL").length,
     gold: data.filter((d) => d.tier === "Gold").length,
     platinum: data.filter((d) => d.tier === "Platinum").length,
     diamond: data.filter((d) => d.tier === "Diamond").length,
@@ -157,7 +158,7 @@ export default function MembershipPackage() {
             <div className="min-w-0">
               <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">Paket Membership</h1>
               <p className="mt-3 text-sm leading-6 text-white/75 sm:text-base">
-                Kelola paket deposit member Gold, Platinum, dan Diamond
+                Kelola paket deposit member KOL, Gold, Platinum, dan Diamond
               </p>
             </div>
             <button
@@ -172,8 +173,8 @@ export default function MembershipPackage() {
         
       </PageHero>
 
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
-        {[{ l: "Total Paket", v: stats.total }, { l: "Aktif", v: stats.active, c: "text-emerald-600" }, { l: "Gold", v: stats.gold, c: "text-amber-600" }, { l: "Platinum", v: stats.platinum, c: "text-slate-600" }, { l: "Diamond", v: stats.diamond, c: "text-cyan-600" }].map((s) => (
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+        {[{ l: "Total Paket", v: stats.total }, { l: "Aktif", v: stats.active, c: "text-emerald-600" }, { l: "KOL", v: stats.kol, c: "text-pink-600" }, { l: "Gold", v: stats.gold, c: "text-amber-600" }, { l: "Platinum", v: stats.platinum, c: "text-slate-600" }, { l: "Diamond", v: stats.diamond, c: "text-cyan-600" }].map((s) => (
           <div key={s.l} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{s.l}</p><p className={cn("text-2xl font-bold mt-0.5", s.c || "text-slate-800")}>{s.v}</p></div>
         ))}
       </div>
@@ -184,7 +185,7 @@ export default function MembershipPackage() {
             <HiOutlineMagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <input type="text" placeholder="Cari kode, nama paket..." value={search} onChange={(e) => setSearch(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 py-2 text-xs outline-none focus:border-[#5f1340]" />
           </div>
-          <select value={filterTier} onChange={(e) => setFilterTier(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600"><option value="">Semua Tier</option><option value="Gold">Gold</option><option value="Platinum">Platinum</option><option value="Diamond">Diamond</option></select>
+          <select value={filterTier} onChange={(e) => setFilterTier(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600"><option value="">Semua Tier</option><option value="KOL">KOL</option><option value="Gold">Gold</option><option value="Platinum">Platinum</option><option value="Diamond">Diamond</option></select>
           <select value={filterOutlet} onChange={(e) => setFilterOutlet(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600"><option value="">Semua Paket</option><option value="all">Paket umum saja</option>{outlets.map((o) => <option key={o.id} value={o.id}>Berlaku di {o.name}</option>)}</select>
           <select value={filterActive} onChange={(e) => setFilterActive(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600"><option value="">Semua Status</option><option value="1">Aktif</option><option value="0">Nonaktif</option></select>
         </div>
@@ -241,10 +242,10 @@ export default function MembershipPackage() {
               <div><label className="block font-semibold mb-1">Kode Paket *</label><input type="text" value={formData.code} onChange={(e) => setFormData((p) => ({ ...p, code: e.target.value.toUpperCase() }))} placeholder="MEMBER_GOLD" className={cn(inputCls, "font-mono uppercase")} required /></div>
               <div><label className="block font-semibold mb-1">Nama Paket *</label><input type="text" value={formData.name} onChange={(e) => setFormData((p) => ({ ...p, name: e.target.value }))} className={inputCls} required /></div>
               <div className="grid grid-cols-2 gap-3">
-                <div><label className="block font-semibold mb-1">Tier Paket *</label><select value={formData.tier} onChange={(e) => setFormData((p) => ({ ...p, tier: e.target.value }))} className={inputCls}><option value="Gold">Gold</option><option value="Platinum">Platinum</option><option value="Diamond">Diamond</option></select></div>
+                <div><label className="block font-semibold mb-1">Tier Paket *</label><select value={formData.tier} onChange={(e) => setFormData((p) => ({ ...p, tier: e.target.value }))} className={inputCls}><option value="KOL">KOL</option><option value="Gold">Gold</option><option value="Platinum">Platinum</option><option value="Diamond">Diamond</option></select></div>
                 <div><label className="block font-semibold mb-1">Masa Berlaku (Hari)</label><input type="number" min="1" value={formData.validity_days} onChange={(e) => setFormData((p) => ({ ...p, validity_days: e.target.value }))} className={inputCls} /></div>
               </div>
-              <div><label className="block font-semibold mb-1">Outlet</label><select value={formData.outlet_id ?? ""} onChange={(e) => setFormData((p) => ({ ...p, outlet_id: e.target.value }))} className={inputCls}><option value="">Paket umum (semua outlet)</option>{outlets.map((o) => <option key={o.id} value={o.id}>Khusus {o.name}</option>)}</select><p className="mt-1 text-[10px] text-slate-400">Paket khusus outlet tidak mendapat bonus saldo.</p></div>
+              <div><label className="block font-semibold mb-1">Outlet</label><select value={formData.outlet_id ?? ""} onChange={(e) => setFormData((p) => ({ ...p, outlet_id: e.target.value }))} className={inputCls}><option value="">Paket umum (semua outlet)</option>{outlets.map((o) => <option key={o.id} value={o.id}>Khusus {o.name}</option>)}</select><p className="mt-1 text-[10px] text-slate-400">Paket khusus outlet &amp; paket KOL tidak mendapat bonus saldo.</p></div>
               <div><label className="block font-semibold mb-1">Nominal Top Up (Rp) *</label><input type="number" min="0" value={formData.top_up_amount} onChange={(e) => setFormData((p) => ({ ...p, top_up_amount: e.target.value }))} className={inputCls} required /></div>
               <div><label className="block font-semibold mb-1">Deskripsi</label><textarea rows={2} value={formData.description} onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))} className={inputCls} /></div>
               <div><label className="block font-semibold mb-1">Status</label><select value={formData.is_active} onChange={(e) => setFormData((p) => ({ ...p, is_active: Number(e.target.value) }))} className={inputCls}><option value={1}>Aktif</option><option value={0}>Nonaktif</option></select></div>
