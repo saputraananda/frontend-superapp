@@ -835,15 +835,24 @@ export default function PettyCash() {
                     </Field>
                   </div>
 
-                  <Field label="Sumber dana">
+                  <Field label={editForm.type === "Masuk" ? "Asal dana (uang dari mana)" : "Sumber dana (pakai uang siapa)"}>
                     <select
                       disabled={submitting}
                       value={editForm.isPettyCash ? "1" : "0"}
                       onChange={(e) => setEditForm((p) => ({ ...p, isPettyCash: e.target.value === "1" }))}
                       className={INPUT_CLS}
                     >
-                      <option value="1">Petty Cash (mengubah saldo kas laci)</option>
-                      <option value="0">Central Cash (saldo tidak berubah)</option>
+                      {editForm.type === "Masuk" ? (
+                        <>
+                          <option value="1">Petty Cash (menambah saldo kas laci)</option>
+                          <option value="0">Central Cash / Tim Management (menambah saldo kas laci)</option>
+                        </>
+                      ) : (
+                        <>
+                          <option value="1">Petty Cash (mengurangi saldo kas laci)</option>
+                          <option value="0">Central Cash (saldo kas laci tidak berubah)</option>
+                        </>
+                      )}
                     </select>
                   </Field>
 
@@ -911,7 +920,7 @@ export default function PettyCash() {
                 {!isPending && (
                   <div className="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] font-semibold leading-snug text-amber-800">
                     Pengajuan sudah <b>{detailRow.status}</b>. Admin tetap bisa mengoreksi isinya; status tidak berubah.
-                    {detailRow.status === "Disetujui" && editForm.isPettyCash !== false
+                    {detailRow.status === "Disetujui" && (editForm.type === "Masuk" || editForm.isPettyCash !== false)
                       ? " Perubahan nominal, tipe, atau outlet langsung mengubah saldo petty cash outlet. Closing shift yang sudah tersimpan tidak ikut berubah."
                       : ""}
                   </div>
@@ -1012,7 +1021,9 @@ export default function PettyCash() {
                 </h3>
                 <p className="mt-1 text-xs text-slate-500">
                   {confirmAction === "approve"
-                    ? (editForm.isPettyCash ? "Saldo petty cash outlet akan berubah." : "Dicatat sebagai Central Cash, saldo petty cash tidak berubah.")
+                    ? (editForm.type === "Masuk"
+                      ? "Saldo petty cash outlet akan bertambah."
+                      : editForm.isPettyCash ? "Saldo petty cash outlet akan berkurang." : "Dibayar dari Central Cash, saldo petty cash tidak berubah.")
                     : "Frontliner akan melihat alasan penolakan ini."}
                 </p>
               </div>
