@@ -34,6 +34,11 @@ function cn(...classes) {
   return classes.filter(Boolean).join(" ");
 }
 
+/** Persentase transaksi (follow-up "closing") terhadap rekomendasi; 0 bila belum ada rekomendasi. */
+function getConversionRate(rekomendasi, closing) {
+  return rekomendasi > 0 ? Math.round((closing / rekomendasi) * 100) : 0;
+}
+
 const MONTH_NAMES = [
   "Januari", "Februari", "Maret", "April", "Mei", "Juni",
   "Juli", "Agustus", "September", "Oktober", "November", "Desember"
@@ -455,16 +460,16 @@ export default function CrossSellWaschenCleanox() {
 
   const handleCopyKpiStaffToClipboard = () => {
     if (!kpiData?.staff_kpi?.length) return showToast("Tidak ada data KPI", "error");
-    const headers = ["Staff", "Posisi", "Ruko", "Rekomendasi", "Target", "Progres (%)", "Status KPI", "Closing"];
+    const headers = ["Staff", "Posisi", "Ruko", "Rekomendasi", "Target", "Progres (%)", "Status KPI", "Transaksi"];
     const rows = kpiData.staff_kpi.map((s) => [
       s.name,
       s.position,
       s.outlet,
-      s.count,
+      s.rekomendasi,
       s.target,
       `${s.progress_percent}%`,
       s.is_reached ? "Tercapai" : `Kurang ${s.remaining}`,
-      s.closing_count,
+      s.closing,
     ]);
     const tsv = [headers.join("\t"), ...rows.map((r) => r.join("\t"))].join("\n");
     navigator.clipboard.writeText(tsv).then(() => {
@@ -474,14 +479,14 @@ export default function CrossSellWaschenCleanox() {
 
   const handleCopyKpiOutletToClipboard = () => {
     if (!kpiData?.outlet_kpi?.length) return showToast("Tidak ada data cabang", "error");
-    const headers = ["Cabang Asal", "Rekomendasi", "Staff Aktif", "Staff Tercapai", "Closing", "Conversion Rate (%)"];
+    const headers = ["Cabang Asal", "Rekomendasi", "Staff Aktif", "Staff Tercapai", "Transaksi", "Conversion Rate (%)"];
     const rows = kpiData.outlet_kpi.map((o) => [
       o.outlet,
-      o.total_recommendations,
-      o.active_staff_count,
-      o.staff_reached_target_count,
-      o.closing_count,
-      `${o.conversion_rate}%`,
+      o.rekomendasi,
+      o.staff_aktif,
+      o.staff_tercapai,
+      o.closing,
+      `${getConversionRate(o.rekomendasi, o.closing)}%`,
     ]);
     const tsv = [headers.join("\t"), ...rows.map((r) => r.join("\t"))].join("\n");
     navigator.clipboard.writeText(tsv).then(() => {
@@ -1395,10 +1400,10 @@ export default function CrossSellWaschenCleanox() {
               </span>
               <div className="mt-2 flex items-baseline gap-1.5">
                 <span className="text-2xl sm:text-3xl font-extrabold text-[#1b3459]">
-                  {kpiData?.summary?.staff_reached_target || 0}
+                  {kpiData?.summary_cards?.staff_mencapai_target_count || 0}
                 </span>
                 <span className="text-sm font-semibold text-slate-400">
-                  / {kpiData?.summary?.total_staff || staffList.filter((s) => s.is_active).length} staff
+                  / {kpiData?.summary_cards?.total_staff_count || staffList.filter((s) => s.is_active).length} staff
                 </span>
               </div>
               <p className="mt-1 text-xs text-slate-400">Target {targetPerStaff} per staff/bln</p>
@@ -1411,7 +1416,7 @@ export default function CrossSellWaschenCleanox() {
               </span>
               <div className="mt-2">
                 <span className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-                  {kpiData?.summary?.total_recommendations || 0}
+                  {kpiData?.summary_cards?.total_rekomendasi || 0}
                 </span>
               </div>
               <p className="mt-1 text-xs text-slate-400">Semua kontak disetor bulan ini</p>
@@ -1424,28 +1429,25 @@ export default function CrossSellWaschenCleanox() {
               </span>
               <div className="mt-2">
                 <span className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-                  {kpiData?.summary?.avg_per_staff ? kpiData.summary.avg_per_staff.toFixed(1) : "0,0"}
+                  {kpiData?.summary_cards?.rata_rata_per_staff ?? "0,0"}
                 </span>
               </div>
               <p className="mt-1 text-xs text-slate-400">Rekomendasi per staff aktif</p>
             </div>
 
-            {/* Card 4: Sudah Closing & Sisa Hari */}
+            {/* Card 4: Sudah Transaksi & Sisa Hari */}
             <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-sm">
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Sudah Closing
+                Sudah Transaksi
               </span>
               <div className="mt-2 flex items-baseline gap-2">
                 <span className="text-2xl sm:text-3xl font-extrabold text-emerald-600">
-                  {kpiData?.summary?.total_closing || 0}
+                  {kpiData?.summary_cards?.total_closing || 0}
                 </span>
                 <span className="text-xs font-medium text-slate-400">
-                  · Sisa {kpiData?.summary?.remaining_days_in_month ?? "-"} hari di bulan ini
+                  · Sisa {kpiData?.summary_cards?.sisa_hari_bulan_ini ?? "-"} hari di bulan ini
                 </span>
               </div>
-              <p className="mt-1 text-xs text-slate-400">
-                Masuk POS: {kpiData?.summary?.total_exported_to_pos || 0} customer
-              </p>
             </div>
           </div>
 
@@ -1504,7 +1506,7 @@ export default function CrossSellWaschenCleanox() {
                     <th className="py-3 px-3 min-w-[110px]">Rekomendasi</th>
                     <th className="py-3 px-3 min-w-[140px]">Progres</th>
                     <th className="py-3 px-3 min-w-[130px]">Status KPI</th>
-                    <th className="py-3 px-3 min-w-[80px] text-center">Closing</th>
+                    <th className="py-3 px-3 min-w-[80px] text-center">Transaksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -1523,7 +1525,7 @@ export default function CrossSellWaschenCleanox() {
                     </tr>
                   ) : (
                     kpiData.staff_kpi.map((staff) => (
-                      <tr key={staff.id} className="hover:bg-slate-50/70 transition">
+                      <tr key={staff.staff_id} className="hover:bg-slate-50/70 transition">
                         <td className="py-3 px-3 font-semibold text-slate-900">
                           {staff.name}
                         </td>
@@ -1536,7 +1538,7 @@ export default function CrossSellWaschenCleanox() {
                           </span>
                         </td>
                         <td className="py-3 px-3">
-                          <span className="font-bold text-slate-900">{staff.count}</span>
+                          <span className="font-bold text-slate-900">{staff.rekomendasi}</span>
                           <span className="text-slate-400"> / {staff.target}</span>
                         </td>
                         <td className="py-3 px-3">
@@ -1569,7 +1571,7 @@ export default function CrossSellWaschenCleanox() {
                           )}
                         </td>
                         <td className="py-3 px-3 text-center font-bold text-slate-900">
-                          {staff.closing_count}
+                          {staff.closing}
                         </td>
                       </tr>
                     ))
@@ -1609,7 +1611,7 @@ export default function CrossSellWaschenCleanox() {
                     <th className="py-3 px-3 min-w-[110px]">Rekomendasi</th>
                     <th className="py-3 px-3 min-w-[110px]">Staff Aktif</th>
                     <th className="py-3 px-3 min-w-[120px]">Staff Tercapai</th>
-                    <th className="py-3 px-3 min-w-[90px]">Closing</th>
+                    <th className="py-3 px-3 min-w-[90px]">Transaksi</th>
                     <th className="py-3 px-3 min-w-[120px]">Conversion Rate</th>
                   </tr>
                 </thead>
@@ -1627,19 +1629,19 @@ export default function CrossSellWaschenCleanox() {
                           {row.outlet}
                         </td>
                         <td className="py-3 px-3 font-bold text-slate-800">
-                          {row.total_recommendations}
+                          {row.rekomendasi}
                         </td>
                         <td className="py-3 px-3 text-slate-600">
-                          {row.active_staff_count} orang
+                          {row.staff_aktif} orang
                         </td>
                         <td className="py-3 px-3 font-semibold text-emerald-600">
-                          {row.staff_reached_target_count} orang
+                          {row.staff_tercapai} orang
                         </td>
                         <td className="py-3 px-3 font-bold text-slate-900">
-                          {row.closing_count}
+                          {row.closing}
                         </td>
                         <td className="py-3 px-3 font-semibold text-slate-700">
-                          {row.conversion_rate}%
+                          {getConversionRate(row.rekomendasi, row.closing)}%
                         </td>
                       </tr>
                     ))
