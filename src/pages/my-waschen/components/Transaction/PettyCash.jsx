@@ -352,12 +352,11 @@ export default function PettyCash() {
 
   const submitSave = async (e) => {
     e.preventDefault();
-    if (!isPending) return;
     setSubmitting(true);
     try {
       const ok = await saveEdit();
       if (!ok) return;
-      showToast("success", "Pengajuan diperbarui");
+      showToast("success", isPending ? "Pengajuan diperbarui" : `Koreksi tersimpan (status tetap ${detailRow.status})`);
       closeDetail();
       await load();
     } catch (err) {
@@ -793,7 +792,7 @@ export default function PettyCash() {
                   <Field label="Outlet">
                     <select
                       required
-                      disabled={!isPending}
+                      disabled={submitting}
                       value={editForm.outletId}
                       onChange={(e) => setEditForm((p) => ({ ...p, outletId: e.target.value }))}
                       className={INPUT_CLS}
@@ -808,7 +807,7 @@ export default function PettyCash() {
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Field label="Tipe">
                       <select
-                        disabled={!isPending}
+                        disabled={submitting}
                         value={editForm.type}
                         onChange={(e) => setEditForm((p) => ({ ...p, type: e.target.value }))}
                         className={INPUT_CLS}
@@ -822,7 +821,7 @@ export default function PettyCash() {
                         <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">Rp</span>
                         <input
                           required
-                          disabled={!isPending}
+                          disabled={submitting}
                           inputMode="numeric"
                           value={editForm.amount ? Number(editForm.amount).toLocaleString("id-ID") : ""}
                           onChange={(e) => {
@@ -838,7 +837,7 @@ export default function PettyCash() {
 
                   <Field label="Sumber dana">
                     <select
-                      disabled={!isPending}
+                      disabled={submitting}
                       value={editForm.isPettyCash ? "1" : "0"}
                       onChange={(e) => setEditForm((p) => ({ ...p, isPettyCash: e.target.value === "1" }))}
                       className={INPUT_CLS}
@@ -851,7 +850,7 @@ export default function PettyCash() {
                   <Field label="Kategori">
                     <select
                       required
-                      disabled={!isPending}
+                      disabled={submitting}
                       value={editForm.category}
                       onChange={(e) => setEditForm((p) => ({ ...p, category: e.target.value }))}
                       className={INPUT_CLS}
@@ -865,7 +864,7 @@ export default function PettyCash() {
 
                   <Field label="Keterangan">
                     <textarea
-                      disabled={!isPending}
+                      disabled={submitting}
                       rows={2}
                       value={editForm.description}
                       onChange={(e) => setEditForm((p) => ({ ...p, description: e.target.value }))}
@@ -909,6 +908,15 @@ export default function PettyCash() {
                   )}
                 </Field>
 
+                {!isPending && (
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] font-semibold leading-snug text-amber-800">
+                    Pengajuan sudah <b>{detailRow.status}</b>. Admin tetap bisa mengoreksi isinya; status tidak berubah.
+                    {detailRow.status === "Disetujui" && editForm.isPettyCash !== false
+                      ? " Perubahan nominal, tipe, atau outlet langsung mengubah saldo petty cash outlet. Closing shift yang sudah tersimpan tidak ikut berubah."
+                      : ""}
+                  </div>
+                )}
+
                 {isPending ? (
                   <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
                     <Field label="Diproses oleh">
@@ -931,6 +939,19 @@ export default function PettyCash() {
                   </div>
                 )}
               </div>
+
+              {/* Footer aksi: koreksi setelah diproses */}
+              {!isPending && (
+                <div className="shrink-0 border-t border-slate-100 bg-white px-5 py-3 sm:flex sm:justify-end">
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full rounded-xl bg-[#5f1340] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#4d0f33] disabled:opacity-50 sm:w-auto"
+                  >
+                    {submitting ? "Menyimpan..." : "Simpan koreksi"}
+                  </button>
+                </div>
+              )}
 
               {/* Footer aksi */}
               {isPending && (
