@@ -19,15 +19,18 @@ export default function OjtTypeList({ mode = "master" }) {
   const [version, setVersion] = useState(0);
   const [masterName, setMasterName] = useState("");
   const [name, setName] = useState("");
+  const [trainings, setTrainings] = useState([]);
+  const [trainingId, setTrainingId] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    Promise.all([api("/academy/ojt-masters"), api(`/academy/ojt/criteria?master_id=${masterId}`)])
-      .then(([masters, types]) => {
+    Promise.all([api("/academy/ojt-masters"), api(`/academy/ojt/criteria?master_id=${masterId}`), api("/academy/trainings")])
+      .then(([masters, types, trainingList]) => {
         const current = masters.data.find((m) => m.id === Number(masterId)) ?? null;
         setMaster(current);
         setMasterName(current?.name ?? "");
         setRows(types.data);
+        setTrainings(trainingList.data);
       })
       .catch((err) => showToast(err.message, "error"))
       .finally(() => setLoading(false));
@@ -51,7 +54,8 @@ export default function OjtTypeList({ mode = "master" }) {
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await api("/academy/ojt/criteria", { method: "POST", body: JSON.stringify({ name, master_id: Number(masterId) }) });
+      const res = await api("/academy/ojt/criteria", { method: "POST", body: JSON.stringify({ name, master_id: Number(masterId), training_id: Number(trainingId) }),
+      });
       navigate(`${BASE}/ojt-master/jenis/${res.id}`);
     } catch (err) {
       showToast(err.message, "error");
@@ -120,7 +124,22 @@ export default function OjtTypeList({ mode = "master" }) {
               maxLength={200}
               className={inputCls}
             />
-            <button type="submit" disabled={saving || !name.trim()} className={cn(primaryBtnCls, "shrink-0")}>
+            <select
+              value={trainingId}
+              onChange={(e) => setTrainingId(e.target.value)}
+              aria-label="Jenis training"
+              className={cn(inputCls, "sm:w-72 sm:shrink-0")}
+            >
+              <option value="">Pilih jenis training</option>
+              {trainings
+                .filter((t) => t.is_active)
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.master_name} · {t.name}
+                  </option>
+                ))}
+            </select>
+            <button type="submit" disabled={saving || !name.trim() || !trainingId} className={cn(primaryBtnCls, "shrink-0")}>
               <HiOutlinePlus className="h-4 w-4" /> Tambah Jenis
             </button>
           </form>
@@ -158,7 +177,14 @@ export default function OjtTypeList({ mode = "master" }) {
                     <tr key={row.id} className="transition hover:bg-slate-50/50">
                       <td className="px-6 py-4">
                         <span className="font-bold text-slate-800">{row.name}</span>
-                        {!isBatch && activeCount === 0 && <p className="mt-1 text-xs text-amber-600">Belum bisa dipakai untuk batch OJT</p>}
+                        {!isBatch && (
+                          <p className="mt-1 text-xs text-slate-400">{row.training_name ? `Training: ${row.training_name}` : "Belum ditautkan ke jenis training"}</p>
+                        )}
+                        {!isBatch && (activeCount === 0 || row.subskills.some((s) => s.is_active && !s.topic_id)) && (
+                          <p className="mt-1 text-xs text-amber-600">
+                            {activeCount === 0 ? "Belum bisa dipakai untuk batch OJT" : "Ada sub-skill aktif tanpa topik, belum bisa dipakai untuk batch OJT"}
+                          </p>
+                        )}
                       </td>
                       <td className="px-6 py-4 text-center">{isBatch ? row.batch_count : activeCount}</td>
                       <td className="px-6 py-4 text-center">

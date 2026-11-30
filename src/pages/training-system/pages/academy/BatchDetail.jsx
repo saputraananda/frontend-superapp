@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
-import { HiOutlineArrowLeft, HiOutlineCalendarDays, HiOutlineXMark } from "react-icons/hi2";
-import { api } from "../../../../lib/api";
+import {
+  HiOutlineArrowLeft,
+  HiOutlineArrowUpTray,
+  HiOutlineCalendarDays,
+  HiOutlineTrash,
+  HiOutlineXMark,
+} from "react-icons/hi2";
+import { api, apiUpload, assetUrl } from "../../../../lib/api";
 import {
   PARTICIPANT_STATUS,
   RESULT_META,
@@ -12,6 +18,7 @@ import {
   fmt,
   fmtDatetime,
   ghostBtnCls,
+  iconBtnCls,
   primaryBtnCls,
   useToast,
 } from "./helpers";
@@ -379,6 +386,7 @@ export default function BatchDetail() {
   const [mentorTarget, setMentorTarget] = useState(null);
   const [essayTarget, setEssayTarget] = useState(null);
   const [answersTarget, setAnswersTarget] = useState(null);
+  const [uploading, setUploading] = useState(false);
 
   const load = useCallback(
     () =>
@@ -407,6 +415,29 @@ export default function BatchDetail() {
 
   const closeParticipant = (p) => {
     if (window.confirm(`Tutup ${p.full_name}? Test yang belum dikerjakan diberi nilai 0.`)) act(`/academy/participants/${p.id}/close`);
+  };
+
+  const uploadPhotos = async (e) => {
+    const files = [...(e.target.files ?? [])];
+    e.target.value = "";
+    if (!files.length) return;
+
+    setUploading(true);
+    for (const file of files) {
+      try {
+        const form = new FormData();
+        form.append("file", file);
+        await apiUpload(`/academy/batches/${id}/photos`, { method: "POST", body: form });
+      } catch (err) {
+        showToast(`${file.name}: ${err.message}`, "error");
+      }
+    }
+    await load();
+    setUploading(false);
+  };
+
+  const removePhoto = (photo) => {
+    if (window.confirm("Hapus foto ini?")) act(`/academy/photos/${photo.id}`, null, "DELETE");
   };
 
   const backButton = (
@@ -563,6 +594,55 @@ export default function BatchDetail() {
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section className={cardCls}>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-slate-800">Foto Training</h2>
+            <p className="text-xs text-slate-400">JPG, PNG, atau WEBP, maksimal 10 MB per foto. Tersimpan langsung saat diunggah</p>
+          </div>
+          {!cancelled && (
+            <label className={cn(ghostBtnCls, "cursor-pointer", uploading && "opacity-50")}>
+              <HiOutlineArrowUpTray className="h-4 w-4" />
+              {uploading ? "Mengunggah..." : "Unggah Foto"}
+              <input
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp"
+                multiple
+                onChange={uploadPhotos}
+                disabled={uploading}
+                className="sr-only"
+              />
+            </label>
+          )}
+        </div>
+        {batch.photos.length === 0 ? (
+          <p className="text-xs text-slate-400">Belum ada foto</p>
+        ) : (
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {batch.photos.map((photo) => (
+              <li key={photo.id} className="relative">
+                <a href={assetUrl(photo.file_path)} target="_blank" rel="noreferrer">
+                  <img
+                    src={assetUrl(photo.file_path)}
+                    alt={photo.file_name}
+                    loading="lazy"
+                    className="aspect-square w-full rounded-xl border border-slate-200 object-cover"
+                  />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => removePhoto(photo)}
+                  aria-label={`Hapus ${photo.file_name}`}
+                  className={cn(iconBtnCls, "absolute right-1 top-1 bg-white/90")}
+                >
+                  <HiOutlineTrash className="h-4 w-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       {answersTarget && <AnswersModal participant={answersTarget} showToast={showToast} onClose={() => setAnswersTarget(null)} />}

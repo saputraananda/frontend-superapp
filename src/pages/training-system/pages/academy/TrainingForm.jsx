@@ -41,7 +41,7 @@ function SectionTitle({ title, hint }) {
   );
 }
 
-// placeholder: untuk baris Sikap lama yang topiknya kosong; memilihnya mengembalikan null.
+// placeholder: opsi kosong untuk Sikap tanpa topik; memilihnya mengembalikan null.
 function TopicSelect({ value, onChange, topics, label, placeholder }) {
   return (
     <select
@@ -642,7 +642,7 @@ export default function TrainingForm() {
       <section className={cardCls}>
         <SectionTitle
           title="Penilaian Mentor"
-          hint={`Skala 1 sampai 4. Bobot Praktik ${content.practice_weight}% dan Sikap ${content.attitude_weight}%. Kriteria Sikap dari Master Sikap dan dikaitkan ke topik; semua peserta tetap dinilai semua indikator Sikap`}
+          hint={`Skala 1 sampai 4. Bobot Praktik ${content.practice_weight}% dan Sikap ${content.attitude_weight}%. Kriteria Sikap dari Master Sikap (wajib), topik opsional; semua peserta tetap dinilai semua indikator Sikap`}
         />
         {!firstTopicId ? (
           <p className="text-xs text-slate-400">Tambahkan topik dulu sebelum menulis indikator</p>
@@ -660,7 +660,7 @@ export default function TrainingForm() {
                   onChange={(e) =>
                     patchRow("indicators", row._key, {
                       category: e.target.value,
-                      topic_id: row.topic_id ?? firstTopicId,
+                      topic_id: e.target.value === "PRAKTIK" ? (row.topic_id ?? firstTopicId) : null,
                       sikap_criterion_id: e.target.value === "SIKAP" ? (row.sikap_criterion_id ?? firstCriterionId ?? null) : null,
                     })
                   }
@@ -685,7 +685,7 @@ export default function TrainingForm() {
                     onChange={(topic_id) => patchRow("indicators", row._key, { topic_id })}
                     topics={training.topics}
                     label="Topik indikator"
-                    placeholder={row.category === "SIKAP" ? "Pilih topik" : undefined}
+                    placeholder={row.category === "SIKAP" ? "Tanpa topik" : undefined}
                   />
                 </div>
                 <input
