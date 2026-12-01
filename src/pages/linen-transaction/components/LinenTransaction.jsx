@@ -17,6 +17,7 @@ import { exportSewaLinen } from "../utils/exportSewaLinen";
 import { exportRekapKgLinen } from "../utils/exportRekapKgLinen";
 import exportSuratJalanKurangKirim from "../utils/exportSuratJalanKurangKirimLinen";
 import EmployeeSearchSelect from "./EmployeeSearchSelect";
+import KurangKirimDraftCard, { KurangKirimDraftBadge } from "./KurangKirimDraftCard";
 import HospitalSearchSelect from "./HospitalSearchSelect";
 import RoomStatusSelect from "./RoomStatusSelect";
 
@@ -401,6 +402,7 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
   // Tab Navigation & Kurang Kirim Deliveries State
   const [activeTab, setActiveTab] = useState("info");
   const [kurangKirimDeliveries, setKurangKirimDeliveries] = useState([]);
+  const [kurangKirimDraft, setKurangKirimDraft] = useState(null);
   const [selectedDelivery, setSelectedDelivery] = useState(null);
 
   // Calculate if there is a gap (kurang kirim) between kotor and bersih
@@ -419,6 +421,7 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
     if (!open) return;
     setActiveTab("info");
     setKurangKirimDeliveries([]);
+    setKurangKirimDraft(null);
     setSelectedDelivery(null);
     setShowItemDetails(false);
     setShowAuditLogs(false);
@@ -515,7 +518,7 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
       try {
         const res = await api(`/ikm/linen-transactions/${transactionId}`);
         if (res.success) {
-          const { header, details, auditLogs, kurangKirimDeliveries, unitSign: unitSignData } = res.data;
+          const { header, details, auditLogs, kurangKirimDeliveries, kurangKirimDraft, unitSign: unitSignData } = res.data;
           setUnitSign(unitSignData || { required: false, rooms: [] });
           setHospitalId(header.hospital_id || "");
           setFormNumber(header.form_number || "");
@@ -536,6 +539,7 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
           setDetails(details || []);
           setAuditLogs(auditLogs || []);
           setKurangKirimDeliveries(kurangKirimDeliveries || []);
+          setKurangKirimDraft(kurangKirimDraft || null);
           setSigValetPickup(header.signature_valet_pickup || null);
           setSigHospitalPickup(header.signature_hospital_pickup || null);
           setSigAssistantPickup(header.signature_assistant_pickup || null);
@@ -889,6 +893,11 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
                 activeTab === "suratJalan" ? "bg-indigo-700 text-white" : "bg-indigo-100 text-indigo-700"
               )}>
                 {kurangKirimDeliveries.length}
+              </span>
+            )}
+            {kurangKirimDraft && (
+              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                Draft
               </span>
             )}
           </button>
@@ -1796,6 +1805,8 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
               </div>
             )}
 
+            {!loading && !selectedDelivery && <KurangKirimDraftCard draft={kurangKirimDraft} />}
+
             {!loading && (
               kurangKirimDeliveries.length > 0 ? (
                 selectedDelivery ? (
@@ -2657,6 +2668,7 @@ export default function LinenTransaction() {
                           kurang > 0 ? "text-rose-600 bg-rose-50/30" : "text-slate-400"
                         )}>
                           {kurang == null ? "—" : kurang}
+                          <KurangKirimDraftBadge draft={row.kurang_kirim_draft} />
                         </td>
                         <td className={cn(
                           "px-4 py-3.5 text-center text-xs font-bold tabular-nums",
