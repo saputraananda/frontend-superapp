@@ -146,7 +146,7 @@ export default function PettyCash() {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("Pengajuan");
+  const [statusFilter, setStatusFilter] = useState("Semua");
   const [outletId, setOutletId] = useState("");
   const [toast, setToast] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -640,9 +640,10 @@ export default function PettyCash() {
                       <p className="truncate text-sm font-bold text-slate-800">{row.outletFullName || row.outletName || "—"}</p>
                       <p className="mt-0.5 truncate text-[11px] text-slate-500">{row.category || "—"}</p>
                     </div>
-                    <p className="shrink-0 text-sm font-black tabular-nums text-slate-800">{fmtIDR(row.amount)}</p>
+                    <p className={cn("shrink-0 text-sm font-black tabular-nums", row.type === "Masuk" ? "text-emerald-700" : "text-rose-700")}>{row.type === "Masuk" ? "+" : "−"}{fmtIDR(row.amount)}</p>
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span className={cn("inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold", row.type === "Masuk" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-rose-200 bg-rose-50 text-rose-700")}>{row.type === "Masuk" ? "Uang Masuk" : "Uang Keluar"}</span>
                     <span className={cn("inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold", statusBadge(row.status))}>{row.status}</span>
                     <span className={cn("inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold", sourceBadge(row.isPettyCash))}>
                       {row.isPettyCash === false ? "Central Cash" : "Petty Cash"}
@@ -667,6 +668,7 @@ export default function PettyCash() {
                 <th className="px-4 py-3 font-semibold">Aging</th>
                 <th className="px-4 py-3 font-semibold">Outlet</th>
                 <th className="px-4 py-3 font-semibold">Frontliner</th>
+                <th className="px-4 py-3 font-semibold">Jenis</th>
                 <th className="px-4 py-3 font-semibold">Kategori</th>
                 <th className="px-4 py-3 font-semibold">Sumber</th>
                 <th className="px-4 py-3 font-semibold text-center">Nominal</th>
@@ -677,13 +679,13 @@ export default function PettyCash() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-slate-400">
+                  <td colSpan={10} className="py-12 text-center text-slate-400">
                     Memuat...
                   </td>
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-16 text-center text-slate-400">
+                  <td colSpan={10} className="py-16 text-center text-slate-400">
                     <HiOutlineBanknotes className="mx-auto mb-2 h-8 w-8 opacity-40" />
                     <p className="text-sm font-semibold">Belum ada pengajuan petty cash</p>
                   </td>
@@ -708,13 +710,18 @@ export default function PettyCash() {
                     </td>
                     <td className="px-4 py-3 text-slate-700">{row.outletFullName || row.outletName || "—"}</td>
                     <td className="px-4 py-3 text-slate-700">{fmtEmployeeName(row.cashierName)}</td>
+                    <td className="px-4 py-3">
+                      <span className={cn("inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold", row.type === "Masuk" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-rose-200 bg-rose-50 text-rose-700")}>
+                        {row.type === "Masuk" ? "Uang Masuk" : "Uang Keluar"}
+                      </span>
+                    </td>
                     <td className="px-4 py-3 text-slate-700">{row.category}</td>
                     <td className="px-4 py-3">
                       <span className={cn("inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold", sourceBadge(row.isPettyCash))}>
                         {row.isPettyCash === false ? "Central Cash" : "Petty Cash"}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-center font-bold tabular-nums text-slate-800">{fmtIDR(row.amount)}</td>
+                    <td className={cn("whitespace-nowrap px-4 py-3 text-center font-bold tabular-nums", row.type === "Masuk" ? "text-emerald-700" : "text-rose-700")}>{row.type === "Masuk" ? "+" : "−"}{fmtIDR(row.amount)}</td>
                     <td className="px-4 py-3 text-center">
                       <span className={cn("inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold", statusBadge(row.status))}>
                         {row.status}
