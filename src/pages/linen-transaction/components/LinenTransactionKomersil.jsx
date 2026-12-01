@@ -14,6 +14,7 @@ import { exportSerahTerimaLinenExcel } from "../utils/exportSerahTerimaLinenExce
 import { exportRekapCuciLinenKomersil } from "../utils/exportRekapCuciLinenKomersil";
 import exportSuratJalanKurangKirimKomersil from "../utils/exportSerahTerimaLinenKomersilExcel";
 import EmployeeSearchSelect from "./EmployeeSearchSelect";
+import KurangKirimDraftCard, { KurangKirimDraftBadge } from "./KurangKirimDraftCard";
 import HospitalSearchSelect from "./HospitalSearchSelect";
 import { signatureUrl } from "../utils/serahTerimaLinenExportData";
 
@@ -403,6 +404,7 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
   // Tab Navigation & Kurang Kirim Deliveries State
   const [activeTab, setActiveTab] = useState("info");
   const [kurangKirimDeliveries, setKurangKirimDeliveries] = useState([]);
+  const [kurangKirimDraft, setKurangKirimDraft] = useState(null);
   const [selectedDelivery, setSelectedDelivery] = useState(null);
 
   // Calculate if there is a gap (kurang kirim) between kotor and bersih
@@ -421,6 +423,7 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
     if (!open) return;
     setActiveTab("info");
     setKurangKirimDeliveries([]);
+    setKurangKirimDraft(null);
     setSelectedDelivery(null);
     setShowItemDetails(false);
     setShowAuditLogs(false);
@@ -488,7 +491,7 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
       try {
         const res = await api(`/ikm/linen-transactions-komersil/${transactionId}`);
         if (res.success) {
-          const { header, details: det, auditLogs, kurangKirimDeliveries } = res.data;
+          const { header, details: det, auditLogs, kurangKirimDeliveries, kurangKirimDraft } = res.data;
           setHospitalId(header.hospital_id || "");
           setFormNumber(header.form_number || "");
           setUserPickup(header.user_pickup || "");
@@ -514,6 +517,7 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
           })));
           setAuditLogs(auditLogs || []);
           setKurangKirimDeliveries(kurangKirimDeliveries || []);
+          setKurangKirimDraft(kurangKirimDraft || null);
           setSigValetPickup(header.signature_valet_pickup || null);
           setSigHospitalPickup(header.signature_hospital_pickup || null);
           setSigAssistantPickup(header.signature_assistant_pickup || null);
@@ -738,6 +742,11 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
                 activeTab === "suratJalan" ? "bg-indigo-700 text-white" : "bg-indigo-100 text-indigo-700"
               )}>
                 {kurangKirimDeliveries.length}
+              </span>
+            )}
+            {kurangKirimDraft && (
+              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                Draft
               </span>
             )}
           </button>
@@ -1487,6 +1496,8 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
                 <p className="text-sm text-slate-500">Memuat riwayat surat jalan...</p>
               </div>
             )}
+
+            {!loading && !selectedDelivery && <KurangKirimDraftCard draft={kurangKirimDraft} />}
 
             {!loading && (
               kurangKirimDeliveries.length > 0 ? (
@@ -2423,6 +2434,7 @@ export default function LinenTransactionKomersil() {
                           hasKurang ? "text-rose-600 bg-rose-50/30" : "text-slate-400"
                         )}>
                           {selisih > 0 ? selisih : 0}
+                          <KurangKirimDraftBadge draft={row.kurang_kirim_draft} />
                         </td>
 
                         {/* Aksi options */}
