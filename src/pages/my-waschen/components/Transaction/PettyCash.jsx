@@ -730,16 +730,14 @@ export default function PettyCash() {
                         >
                           <HiOutlineEye className="h-4 w-4" />
                         </button>
-                        {row.status === "Pengajuan" ? (
-                          <button
-                            type="button"
-                            title="Hapus pengajuan"
-                            onClick={() => setDeleteTarget(row)}
-                            className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
-                          >
-                            <HiOutlineTrash className="h-4 w-4" />
-                          </button>
-                        ) : null}
+                        <button
+                          type="button"
+                          title={row.status === "Pengajuan" ? "Hapus pengajuan" : "Hapus (gajadi)"}
+                          onClick={() => setDeleteTarget(row)}
+                          className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                        >
+                          <HiOutlineTrash className="h-4 w-4" />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -1080,6 +1078,11 @@ export default function PettyCash() {
               <p className="text-xs text-slate-500">
                 {deleteTarget.category} · {fmtIDR(deleteTarget.amount)} akan dihapus permanen.
               </p>
+              {deleteTarget.status === "Disetujui" && (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold leading-snug text-amber-800">
+                  Pengajuan ini sudah disetujui. Setelah dihapus, saldo petty cash outlet dihitung ulang seolah transaksi ini tidak pernah ada.
+                </p>
+              )}
               <div className="flex gap-2">
                 <button type="button" onClick={() => setDeleteTarget(null)} className="flex-1 rounded-xl border border-slate-200 py-2 text-xs font-semibold">
                   Batal
