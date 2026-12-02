@@ -139,8 +139,8 @@ import ParfumeMaster from "./pages/my-waschen/components/MasterData/Parfume";
 import ItemKgMaster from "./pages/my-waschen/components/MasterData/ItemKg";
 import MembershipPackage from "./pages/my-waschen/components/MasterData/MembershipPackage";
 import UnitMaster from "./pages/my-waschen/components/MasterData/Unit";
-import CustomerPage from "./pages/my-waschen/components/Transaction/Customer";
-import MembershipPage from "./pages/my-waschen/components/Transaction/Membership";
+import CustomerPage from "./pages/my-waschen/components/Customers/Customer";
+import MembershipPage from "./pages/my-waschen/components/Customers/Membership";
 import PaymentMethodMaster from "./pages/my-waschen/components/MasterData/PaymentMethod";
 import PettyCashCategoryMaster from "./pages/my-waschen/components/MasterData/PettyCashCategory";
 import PromoMaster from "./pages/my-waschen/components/MasterData/Promo";
@@ -153,6 +153,7 @@ import OutletWaschenMaster from "./pages/my-waschen/components/MasterData/Outlet
 import HistoryTransactionPage from "./pages/my-waschen/components/Transaction/History";
 import DetailTransactionPage from "./pages/my-waschen/components/Transaction/DetailTransaction";
 import PettyCashPage from "./pages/my-waschen/components/Transaction/PettyCash";
+import DepositDataPage from "./pages/my-waschen/components/Customers/DepositData";
 import DailyReportPage from "./pages/my-waschen/components/Transaction/DailyReport";
 import CashDepositPage from "./pages/my-waschen/components/Transaction/CashDeposit";
 import NotaSettings from "./pages/my-waschen/components/MasterData/NotaSettings";
@@ -742,6 +743,8 @@ export default function App() {
           <Route path="/my-waschen/daily-report" element={<DailyReportPage />} />
           <Route path="/my-waschen/cash-deposit" element={<CashDepositPage />} />
           <Route path="/my-waschen/petty-cash" element={<PettyCashPage />} />
+          <Route path="/my-waschen/deposits" element={<DepositDataPage />} />
+          <Route path="/my-waschen/deposit-requests" element={<DepositDataPage />} />
           <Route path="/my-waschen/master/nota-settings" element={<NotaSettings />} />
           <Route path="/my-waschen/master/day-off-policy" element={<DayOffPolicyMaster />} />
           <Route path="/my-waschen/master/absen-shift" element={<MasterAbsenShift />} />

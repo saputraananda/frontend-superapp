@@ -131,18 +131,6 @@ const MENU_SECTIONS = [
         end: true,
       },
       {
-        to: "/my-waschen/customers",
-        icon: HiOutlineUserGroup,
-        label: "Data Customer",
-        description: "Database pelanggan & membership",
-      },
-      {
-        to: "/my-waschen/memberships",
-        icon: HiOutlineTicket,
-        label: "Data Membership",
-        description: "Member aktif, berakhir & top-up",
-      },
-      {
         to: "/my-waschen/transactions",
         icon: HiOutlineClipboardDocumentList,
         label: "Riwayat Transaksi",
@@ -165,6 +153,31 @@ const MENU_SECTIONS = [
         icon: HiOutlineBanknotes,
         label: "Petty Cash",
         description: "Approval pengajuan kas laci outlet",
+      },
+    ],
+  },
+  {
+    id: "customers",
+    label: "Customers",
+    icon: HiOutlineUserGroup,
+    items: [
+      {
+        to: "/my-waschen/customers",
+        icon: HiOutlineUserGroup,
+        label: "Data Customer",
+        description: "Database pelanggan & membership",
+      },
+      {
+        to: "/my-waschen/memberships",
+        icon: HiOutlineTicket,
+        label: "Data Membership",
+        description: "Member aktif, berakhir & top-up",
+      },
+      {
+        to: "/my-waschen/deposits",
+        icon: HiOutlineWallet,
+        label: "Data Deposit",
+        description: "Saldo Kompensasi, Partnership & KOL + ACC",
       },
     ],
   },
