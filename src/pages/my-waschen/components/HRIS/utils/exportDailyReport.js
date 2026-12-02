@@ -164,12 +164,13 @@ function buildSummarySheet(shifts, { dateLabel, filters }) {
  * @param {string} o.date     YYYY-MM-DD
  * @param {object} [o.filters] { outlet, employee, shift, search, onlyPendingDeposit } untuk keterangan
  */
-export function exportDailyReportWaschenExcel({ shifts = [], date, filters = {} }) {
-  const dateLabel = fmtDate(date);
+export function exportDailyReportWaschenExcel({ shifts = [], date, dateTo = null, filters = {} }) {
+  const end = dateTo || date;
+  const dateLabel = end && end !== date ? `${fmtDate(date)} – ${fmtDate(end)}` : fmtDate(date);
   const used = new Set(["Ringkasan"]);
   const sheets = [
     { name: "Ringkasan", ws: buildSummarySheet(shifts, { dateLabel, filters }) },
     ...shifts.map((s) => ({ name: sheetName(s, used), ws: buildShiftSheet(s, { dateLabel }) })),
   ];
-  saveWorkbook(sheets, `daily-report_waschen_${date}.xlsx`);
+  saveWorkbook(sheets, `daily-report_waschen_${date}${end && end !== date ? `_sd_${end}` : ""}.xlsx`);
 }

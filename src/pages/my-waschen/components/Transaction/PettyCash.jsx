@@ -15,6 +15,7 @@ import {
   HiOutlineXCircle,
   HiOutlinePhoto,
   HiOutlineArrowDownTray,
+  HiOutlineClock,
 } from "react-icons/hi2";
 import { exportTableExcel, periodLabel } from "../../utils/exportTableExcel";
 import { api, BASE_URL } from "../../../../lib/api";
@@ -155,6 +156,12 @@ export default function PettyCash() {
   const [editForm, setEditForm] = useState(EMPTY_FORM);
   const [modalEmployeeId, setModalEmployeeId] = useState("");
   const [rejectReason, setRejectReason] = useState("");
+  const [approveNote, setApproveNote] = useState("");
+  const [deleteReason, setDeleteReason] = useState("");
+  // Riwayat penghapusan (siapa, kapan, alasan)
+  const [deleteLogOpen, setDeleteLogOpen] = useState(false);
+  const [deleteLog, setDeleteLog] = useState([]);
+  const [deleteLogLoading, setDeleteLogLoading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [proofView, setProofView] = useState(null);
   // Konfirmasi aksi di modal detail: 'approve' | 'reject' | null
@@ -307,11 +314,13 @@ export default function PettyCash() {
     });
     setModalEmployeeId(loggedInEmployee?.employee_id ? String(loggedInEmployee.employee_id) : "");
     setRejectReason("");
+    setApproveNote("");
   };
 
   const closeDetail = () => {
     setDetailRow(null);
     setRejectReason("");
+    setApproveNote("");
     setConfirmAction(null);
     setProofBroken(false);
   };
@@ -377,7 +386,7 @@ export default function PettyCash() {
       await saveEdit();
       await api(`/waschen/petty-cash/${detailRow.id}/approve`, {
         method: "PATCH",
-        body: JSON.stringify({ employeeId: Number(modalEmployeeId) }),
+        body: JSON.stringify({ employeeId: Number(modalEmployeeId), approvalNotes: approveNote.trim() || null }),
       });
       showToast("success", "Pengajuan petty cash disetujui");
       closeDetail();
@@ -418,11 +427,37 @@ export default function PettyCash() {
     }
   };
 
+  const openDeleteLog = async () => {
+    setDeleteLogOpen(true);
+    setDeleteLogLoading(true);
+    try {
+      const q = new URLSearchParams();
+      if (outletId) q.set("outletId", outletId);
+      if (cutoff.dateFrom) q.set("dateFrom", cutoff.dateFrom);
+      if (cutoff.dateTo) q.set("dateTo", cutoff.dateTo);
+      const res = await api(`/waschen/petty-cash/delete-log?${q}`);
+      setDeleteLog(res.data || []);
+    } catch (err) {
+      showToast("error", err.message || "Gagal memuat riwayat hapus");
+      setDeleteLog([]);
+    } finally {
+      setDeleteLogLoading(false);
+    }
+  };
+
   const confirmDelete = async () => {
     if (!deleteTarget) return;
+    if (!deleteReason.trim()) {
+      showToast("error", "Alasan penghapusan wajib diisi");
+      return;
+    }
     setSubmitting(true);
     try {
-      await api(`/waschen/petty-cash/${deleteTarget.id}`, { method: "DELETE" });
+      await api(`/waschen/petty-cash/${deleteTarget.id}`, {
+        method: "DELETE",
+        body: JSON.stringify({ reason: deleteReason.trim() }),
+      });
+      setDeleteReason("");
       showToast("success", "Pengajuan dihapus");
       setDeleteTarget(null);
       if (detailRow?.id === deleteTarget.id) closeDetail();
@@ -602,6 +637,15 @@ export default function PettyCash() {
               className="ml-auto shrink-0 rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50"
             >
               <HiOutlineArrowPath className={cn("h-4 w-4", loading && "animate-spin")} />
+            </button>
+            <button
+              type="button"
+              onClick={openDeleteLog}
+              title="Riwayat penghapusan (siapa, kapan, alasan)"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+            >
+              <HiOutlineClock className="h-4 w-4" />
+              <span className="hidden sm:inline">Riwayat Hapus</span>
             </button>
             <button
               type="button"
@@ -947,9 +991,14 @@ export default function PettyCash() {
                     </Field>
                   </div>
                 ) : (
-                  <div className="rounded-2xl bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
-                    {detailRow.approvedByName ? `Diproses oleh ${fmtEmployeeName(detailRow.approvedByName)}` : "Sudah diproses"}
-                    {detailRow.rejectedReason ? ` · ${detailRow.rejectedReason}` : ""}
+                  <div className="space-y-1 rounded-2xl bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
+                    <p>{detailRow.approvedByName ? `${detailRow.status} oleh ${fmtEmployeeName(detailRow.approvedByName)}` : "Sudah diproses"}</p>
+                    {detailRow.status === "Ditolak" && detailRow.rejectedReason ? (
+                      <p><span className="font-bold text-rose-700">Alasan ditolak:</span> {detailRow.rejectedReason}</p>
+                    ) : null}
+                    {detailRow.status === "Disetujui" && detailRow.approvalNotes ? (
+                      <p><span className="font-bold text-emerald-700">Catatan persetujuan:</span> {detailRow.approvalNotes}</p>
+                    ) : null}
                   </div>
                 )}
               </div>
@@ -1038,6 +1087,19 @@ export default function PettyCash() {
                 <div className="flex justify-between gap-3"><span className="text-slate-500">Kategori</span><span className="truncate text-right font-semibold text-slate-700">{editForm.category || "—"}</span></div>
                 <div className="flex justify-between gap-3"><span className="text-slate-500">Diproses oleh</span><span className="truncate text-right font-semibold text-slate-700">{fmtEmployeeName(employeeOptions.find((e) => String(e.employee_id ?? e.id) === String(modalEmployeeId))?.full_name) || "—"}</span></div>
               </div>
+              {confirmAction === "approve" && (
+                <div className="mx-5 mt-3">
+                  <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Catatan persetujuan (opsional)</p>
+                  <textarea
+                    rows={2}
+                    value={approveNote}
+                    maxLength={255}
+                    onChange={(e) => setApproveNote(e.target.value)}
+                    placeholder="Contoh: sesuai nota, sudah dicek"
+                    className={cn(INPUT_CLS, "resize-none")}
+                  />
+                </div>
+              )}
               {confirmAction === "reject" && (
                 <div className="mx-5 mt-3">
                   <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Alasan penolakan *</p>
@@ -1079,29 +1141,99 @@ export default function PettyCash() {
 
       {deleteTarget &&
         createPortal(
-          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setDeleteTarget(null)}>
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-4" onClick={() => { if (!submitting) { setDeleteTarget(null); setDeleteReason(""); } }}>
             <div onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl space-y-3">
               <h3 className="text-sm font-bold text-slate-800">Hapus pengajuan?</h3>
               <p className="text-xs text-slate-500">
-                {deleteTarget.category} · {fmtIDR(deleteTarget.amount)} akan dihapus permanen.
+                {deleteTarget.type === "Masuk" ? "Uang Masuk" : "Uang Keluar"} · {deleteTarget.category} · {fmtIDR(deleteTarget.amount)} akan dihapus permanen.
               </p>
               {deleteTarget.status === "Disetujui" && (
                 <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold leading-snug text-amber-800">
-                  Pengajuan ini sudah disetujui. Setelah dihapus, saldo petty cash outlet dihitung ulang seolah transaksi ini tidak pernah ada.
+                  Sudah disetujui —{" "}
+                  {deleteTarget.type === "Masuk"
+                    ? `saldo petty cash outlet BERKURANG ${fmtIDR(deleteTarget.amount)} (uang masuk dibatalkan).`
+                    : deleteTarget.isPettyCash === false
+                      ? "dibayar Central Cash, saldo petty cash tidak berubah."
+                      : `saldo petty cash outlet KEMBALI ${fmtIDR(deleteTarget.amount)} (pengeluaran dibatalkan).`}
                 </p>
               )}
+              {deleteTarget.status === "Ditolak" && (
+                <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-500">
+                  Sudah ditolak — tidak memengaruhi saldo.
+                </p>
+              )}
+              <div>
+                <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Alasan penghapusan *</p>
+                <textarea
+                  rows={3}
+                  autoFocus
+                  maxLength={500}
+                  value={deleteReason}
+                  onChange={(e) => setDeleteReason(e.target.value)}
+                  placeholder="Contoh: double input, transaksi batal"
+                  className={cn(INPUT_CLS, "resize-none")}
+                />
+                <p className="mt-1 text-[10px] text-slate-400">Tercatat atas nama akun yang sedang login.</p>
+              </div>
               <div className="flex gap-2">
-                <button type="button" onClick={() => setDeleteTarget(null)} className="flex-1 rounded-xl border border-slate-200 py-2 text-xs font-semibold">
+                <button type="button" disabled={submitting} onClick={() => { setDeleteTarget(null); setDeleteReason(""); }} className="flex-1 rounded-xl border border-slate-200 py-2 text-xs font-semibold disabled:opacity-50">
                   Batal
                 </button>
                 <button
                   type="button"
                   onClick={confirmDelete}
-                  disabled={submitting}
+                  disabled={submitting || !deleteReason.trim()}
                   className="flex-1 rounded-xl bg-rose-600 py-2 text-xs font-bold text-white disabled:opacity-50"
                 >
-                  Hapus
+                  {submitting ? "Menghapus..." : "Hapus"}
                 </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {deleteLogOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setDeleteLogOpen(false)}>
+            <div onClick={(e) => e.stopPropagation()} className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+              <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-800">Riwayat Hapus Petty Cash</h3>
+                  <p className="text-[11px] text-slate-500">Sesuai outlet & periode yang dipilih · dihapus oleh akun yang login</p>
+                </div>
+                <button type="button" onClick={() => setDeleteLogOpen(false)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Tutup">
+                  <HiOutlineXCircle className="h-5 w-5" />
+                </button>
+              </div>
+              <div className="flex-1 space-y-2 overflow-y-auto p-4">
+                {deleteLogLoading ? (
+                  <p className="py-10 text-center text-xs text-slate-400">Memuat...</p>
+                ) : deleteLog.length === 0 ? (
+                  <p className="py-10 text-center text-xs text-slate-400">Belum ada penghapusan di periode ini.</p>
+                ) : (
+                  deleteLog.map((l) => (
+                    <div key={l.id} className="rounded-xl border border-slate-200 px-3.5 py-3 text-xs">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-800">{l.category}</p>
+                          <p className="text-[11px] text-slate-500">
+                            {l.outletName || "—"} · {l.type === "Masuk" ? "Uang Masuk" : "Uang Keluar"} · {l.isPettyCash ? "Petty Cash" : "Central Cash"} · status {l.statusBefore} · tgl {fmtDate(l.transactionDate)}
+                          </p>
+                        </div>
+                        <span className={cn("shrink-0 font-black tabular-nums", l.type === "Masuk" ? "text-emerald-700" : "text-rose-700")}>
+                          {l.type === "Masuk" ? "+" : "−"}{fmtIDR(l.amount)}
+                        </span>
+                      </div>
+                      <p className="mt-2 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-800">
+                        <span className="font-bold">Alasan:</span> {l.reason}
+                      </p>
+                      <p className="mt-1.5 text-[11px] text-slate-500">
+                        Dihapus oleh <span className="font-semibold text-slate-700">{l.deletedByName || "—"}</span> · {fmtDate(l.deletedAt)}
+                      </p>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>,

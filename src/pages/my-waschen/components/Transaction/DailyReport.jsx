@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   HiOutlineClipboardDocumentList,
@@ -21,6 +21,8 @@ import { MultiSelect } from "../HrisOutletRoleFilter";
 import { FilterScroll, FilterPill, ExportExcelButton } from "../HRIS/hrisShared";
 import { FILTER_SECTION, fmtEmployeeName } from "../../utils/hrisUtils";
 import { ProofLink } from "./proofLink";
+import useCutoffPeriod from "../../hooks/useCutoffPeriod";
+import CutoffPeriodFilter from "../CutoffPeriodFilter";
 
 function cn(...classes) {
   return classes.filter(Boolean).join(" ");
@@ -45,6 +47,13 @@ function fmtTime(v) {
 
 function wibToday() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
+}
+
+function fmtDay(v) {
+  if (!v) return "—";
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return String(v);
+  return d.toLocaleDateString("id-ID", { day: "2-digit", month: "short" });
 }
 
 function shiftLabel(sn) {
@@ -378,7 +387,12 @@ function ShiftCard({ s, copied, onCopy, onEdit }) {
 /* ───────────────────────── halaman ───────────────────────── */
 
 export default function DailyReport() {
-  const [date, setDate] = useState(wibToday);
+  // Periode: default Hari Ini; bisa Cutoff (26 → 25) atau rentang tanggal bebas
+  const cutoff = useCutoffPeriod({ todayOnly: true, dateFrom: wibToday(), dateTo: wibToday() });
+  const dateFrom = cutoff.dateFrom;
+  const dateTo = cutoff.dateTo;
+  const multiDay = dateFrom !== dateTo;
+  const loadSeq = useRef(0);
   const [outletIds, setOutletIds] = useState([]);
   const [employeeIds, setEmployeeIds] = useState([]);
   const [search, setSearch] = useState("");
@@ -413,25 +427,29 @@ export default function DailyReport() {
   }, []);
 
   const load = useCallback(async (silent = false) => {
+    if (!dateFrom || !dateTo) return;
+    // Respons yang datang terlambat (filter lama) diabaikan supaya tidak menimpa hasil filter terbaru
+    const seq = ++loadSeq.current;
     if (!silent) {
       setLoading(true);
       setOpenOutlets(new Set()); // semua card outlet tertutup setiap kali data dimuat ulang
     }
     try {
       const q = new URLSearchParams();
-      q.set("dateFrom", date);
-      q.set("dateTo", date);
+      q.set("dateFrom", dateFrom);
+      q.set("dateTo", dateTo);
       if (outletIds.length) q.set("outletId", outletIds.join(","));
       const res = await api(`/waschen/daily-report?${q}`);
+      if (seq !== loadSeq.current) return;
       setShifts(res.data || []);
     } catch (err) {
-      if (silent) return;
+      if (silent || seq !== loadSeq.current) return;
       showToast("error", err.message || "Gagal memuat daily report");
       setShifts([]);
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent && seq === loadSeq.current) setLoading(false);
     }
-  }, [date, outletIds]);
+  }, [dateFrom, dateTo, outletIds]);
 
   useEffect(() => {
     loadOutlets();
@@ -464,6 +482,7 @@ export default function DailyReport() {
   const visibleShifts = useMemo(() => {
     const q = search.trim().toLowerCase();
     return shifts.filter((s) => {
+      if (outletIds.length && !outletIds.includes(String(s.outletId))) return false;
       if (onlyPendingDeposit && s.deposit?.status !== "pending") return false;
       if (onlyAttention && issuesOf(s).length === 0) return false;
       if (shiftFilter !== "all" && String(s.shiftNumber) !== shiftFilter) return false;
@@ -473,7 +492,7 @@ export default function DailyReport() {
         ...(s.transactions || []).flatMap((t) => [t.orderNo, t.customerName])].join(" ").toLowerCase();
       return hay.includes(q);
     });
-  }, [shifts, onlyPendingDeposit, onlyAttention, shiftFilter, employeeIds, search]);
+  }, [shifts, outletIds, onlyPendingDeposit, onlyAttention, shiftFilter, employeeIds, search]);
 
   const groups = useMemo(() => {
     const m = new Map();
@@ -532,7 +551,8 @@ export default function DailyReport() {
       const labelOf = (opts, ids) => opts.filter((o) => ids.includes(o.value)).map((o) => o.label).join(", ");
       exportDailyReportWaschenExcel({
         shifts: visibleShifts,
-        date,
+        date: dateFrom,
+        dateTo,
         filters: {
           outlet: labelOf(outletOptions, outletIds),
           employee: labelOf(employeeOptions, employeeIds),
@@ -636,17 +656,8 @@ export default function DailyReport() {
           </div>
         </div>
         <div className="space-y-3">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <label className={FILTER_LABEL}>Tanggal</label>
-              <input
-                type="date"
-                value={date}
-                max={wibToday()}
-                onChange={(e) => e.target.value && setDate(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-600 outline-none focus:border-[#5f1340]/40"
-              />
-            </div>
+          <CutoffPeriodFilter cutoff={cutoff} showToday />
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div>
               <label className={FILTER_LABEL}>Outlet</label>
               <MultiSelect options={outletOptions} value={outletIds} onChange={setOutletIds} allLabel="Semua Outlet" unitLabel="outlet" />
@@ -787,7 +798,9 @@ export default function DailyReport() {
                         </span>
                         {has && (
                           <span className="block truncate text-[11px] font-medium text-slate-500">
-                            {g.shifts.map((s) => `${shiftLabel(s.shiftNumber)}: ${fmtEmployeeName(s.openerName)} · ${fmtTime(s.openedAt)}${s.status === "Closed" ? " (tutup)" : ""}`).join("   |   ")}
+                            {multiDay
+                              ? `${g.shifts.length} shift · ${fmtDay(g.shifts[g.shifts.length - 1]?.openedAt)} – ${fmtDay(g.shifts[0]?.openedAt)}`
+                              : g.shifts.map((s) => `${shiftLabel(s.shiftNumber)}: ${fmtEmployeeName(s.openerName)} · ${fmtTime(s.openedAt)}${s.status === "Closed" ? " (tutup)" : ""}`).join("   |   ")}
                           </span>
                         )}
                       </span>
