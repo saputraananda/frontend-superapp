@@ -124,7 +124,14 @@ function StatCell({ label, value, hint, valueClass }) {
 }
 
 const STATUS_FILTERS = ["Semua", "Pengajuan", "Disetujui", "Ditolak"];
-const EMPTY_FORM = { outletId: "", type: "Keluar", category: "", amount: "", description: "", isPettyCash: true };
+const EMPTY_FORM = { outletId: "", type: "Keluar", category: "", amount: "", unitPrice: "", qty: "1", description: "", isPettyCash: true };
+
+/** "3 × Rp 23.000" untuk Uang Keluar dengan qty ≠ 1. */
+function qtyBreakdown(row) {
+  const q = Number(row?.qty) || 1;
+  if (row?.type !== "Keluar" || q === 1) return "";
+  return `${String(q).replace(".", ",")} × ${fmtIDR(row.unitPrice ?? row.amount)}`;
+}
 
 const EMPTY_SUMMARY = {
   total: 0,
@@ -261,6 +268,8 @@ export default function PettyCash() {
           { header: "Sumber Dana", value: (r) => (r.isPettyCash === false ? "Central Cash" : "Petty Cash"), width: 14 },
           { header: "Kategori", key: "category", width: 28 },
           { header: "Keterangan", key: "description", width: 36, wrap: true },
+          { header: "Qty", value: (r) => (r.type === "Keluar" ? Number(r.qty) || 1 : ""), width: 7, align: "center" },
+          { header: "Harga Satuan", value: (r) => (r.type === "Keluar" ? Number(r.unitPrice ?? r.amount) || 0 : ""), type: "money", width: 15 },
           { header: "Nominal", key: "amount", type: "money", width: 15 },
           { header: "Status", key: "status", width: 12, align: "center" },
           { header: "Diproses Oleh", value: (r) => fmtEmployeeName(r.approvedByName) || "", width: 22 },
@@ -301,6 +310,13 @@ export default function PettyCash() {
   }, [categories, editForm.category]);
 
   const isPending = detailRow?.status === "Pengajuan";
+  // Uang Keluar: total = qty × harga satuan (qty boleh koma, mis. 1,5)
+  const editQty = Number(String(editForm.qty || "").replace(",", "."));
+  const editQtyValid = Number.isFinite(editQty) && editQty > 0;
+  const editIsKeluar = editForm.type !== "Masuk";
+  const editTotal = editIsKeluar
+    ? (editQtyValid && Number(editForm.unitPrice) > 0 ? Math.round(Math.round(editQty * 100) / 100 * Number(editForm.unitPrice)) : 0)
+    : Number(editForm.amount) || 0;
 
   const openDetail = (row) => {
     setDetailRow(row);
@@ -309,6 +325,9 @@ export default function PettyCash() {
       type: row.type || "Keluar",
       category: row.category || "",
       amount: String(row.amount ?? ""),
+      // Uang Keluar: harga satuan × qty (data lama: qty 1, harga satuan = nominal)
+      unitPrice: String(Math.round(Number(row.unitPrice ?? row.amount) || 0) || ""),
+      qty: String(Number(row.qty) || 1).replace(".", ","),
       description: row.description || "",
       isPettyCash: row.isPettyCash !== false,
     });
@@ -341,7 +360,15 @@ export default function PettyCash() {
       showToast("error", "Kategori wajib diisi");
       return false;
     }
-    if (!Number(editForm.amount) || Number(editForm.amount) <= 0) {
+    if (editIsKeluar && !(Number(editForm.unitPrice) > 0)) {
+      showToast("error", "Harga satuan wajib > 0");
+      return false;
+    }
+    if (editIsKeluar && !editQtyValid) {
+      showToast("error", "Qty harus lebih dari 0 (boleh koma, mis. 1,5)");
+      return false;
+    }
+    if (!(editTotal > 0)) {
       showToast("error", "Nominal wajib > 0");
       return false;
     }
@@ -351,7 +378,8 @@ export default function PettyCash() {
         outletId: Number(editForm.outletId),
         type: editForm.type,
         category: editForm.category.trim(),
-        amount: Number(editForm.amount),
+        amount: editTotal,
+        ...(editIsKeluar ? { unitPrice: Number(editForm.unitPrice), qty: Math.round(editQty * 100) / 100 } : {}),
         description: editForm.description.trim() || null,
         isPettyCash: editForm.isPettyCash !== false,
       }),
@@ -684,7 +712,10 @@ export default function PettyCash() {
                       <p className="truncate text-sm font-bold text-slate-800">{row.outletFullName || row.outletName || "—"}</p>
                       <p className="mt-0.5 truncate text-[11px] text-slate-500">{row.category || "—"}</p>
                     </div>
-                    <p className={cn("shrink-0 text-sm font-black tabular-nums", row.type === "Masuk" ? "text-emerald-700" : "text-rose-700")}>{row.type === "Masuk" ? "+" : "−"}{fmtIDR(row.amount)}</p>
+                    <div className="shrink-0 text-right">
+                      <p className={cn("text-sm font-black tabular-nums", row.type === "Masuk" ? "text-emerald-700" : "text-rose-700")}>{row.type === "Masuk" ? "+" : "−"}{fmtIDR(row.amount)}</p>
+                      {qtyBreakdown(row) && <p className="text-[10px] font-semibold text-slate-400 tabular-nums">{qtyBreakdown(row)}</p>}
+                    </div>
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     <span className={cn("inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold", row.type === "Masuk" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-rose-200 bg-rose-50 text-rose-700")}>{row.type === "Masuk" ? "Uang Masuk" : "Uang Keluar"}</span>
@@ -765,7 +796,9 @@ export default function PettyCash() {
                         {row.isPettyCash === false ? "Central Cash" : "Petty Cash"}
                       </span>
                     </td>
-                    <td className={cn("whitespace-nowrap px-4 py-3 text-center font-bold tabular-nums", row.type === "Masuk" ? "text-emerald-700" : "text-rose-700")}>{row.type === "Masuk" ? "+" : "−"}{fmtIDR(row.amount)}</td>
+                    <td className={cn("whitespace-nowrap px-4 py-3 text-center font-bold tabular-nums", row.type === "Masuk" ? "text-emerald-700" : "text-rose-700")}>{row.type === "Masuk" ? "+" : "−"}{fmtIDR(row.amount)}
+                      {qtyBreakdown(row) && <span className="block text-[10px] font-semibold text-slate-400">{qtyBreakdown(row)}</span>}
+                    </td>
                     <td className="px-4 py-3 text-center">
                       <span className={cn("inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold", statusBadge(row.status))}>
                         {row.status}
@@ -820,8 +853,13 @@ export default function PettyCash() {
                   </button>
                 </div>
                 <p className="mt-3 text-3xl font-black tabular-nums tracking-tight">
-                  {editForm.type === "Masuk" ? "+" : "−"}{fmtIDR(editForm.amount)}
+                  {editForm.type === "Masuk" ? "+" : "−"}{fmtIDR(editTotal)}
                 </p>
+                {editIsKeluar && editQtyValid && editQty !== 1 && (
+                  <p className="text-xs font-semibold text-white/80 tabular-nums">
+                    {String(Math.round(editQty * 100) / 100).replace(".", ",")} × {fmtIDR(editForm.unitPrice)}
+                  </p>
+                )}
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <span className={cn("inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-bold", statusBadge(detailRow.status))}>
                     {detailRow.status}
@@ -865,17 +903,20 @@ export default function PettyCash() {
                         <option value="Masuk">Masuk</option>
                       </select>
                     </Field>
-                    <Field label="Nominal">
+                    <Field label={editIsKeluar ? "Harga satuan" : "Nominal"}>
                       <div className="relative">
                         <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">Rp</span>
                         <input
                           required
                           disabled={submitting}
                           inputMode="numeric"
-                          value={editForm.amount ? Number(editForm.amount).toLocaleString("id-ID") : ""}
+                          value={(() => {
+                            const v = editIsKeluar ? editForm.unitPrice : editForm.amount;
+                            return v ? Number(v).toLocaleString("id-ID") : "";
+                          })()}
                           onChange={(e) => {
                             const digits = e.target.value.replace(/\D/g, "").replace(/^0+/, "");
-                            setEditForm((p) => ({ ...p, amount: digits }));
+                            setEditForm((p) => (editIsKeluar ? { ...p, unitPrice: digits } : { ...p, amount: digits }));
                           }}
                           placeholder="0"
                           className={cn(INPUT_CLS, "pl-10 font-bold tabular-nums")}
@@ -883,6 +924,30 @@ export default function PettyCash() {
                       </div>
                     </Field>
                   </div>
+
+                  {editIsKeluar && (
+                    <div className="grid grid-cols-[110px_1fr] gap-3">
+                      <Field label="Qty">
+                        <input
+                          required
+                          disabled={submitting}
+                          inputMode="decimal"
+                          value={editForm.qty}
+                          onChange={(e) => setEditForm((p) => ({ ...p, qty: e.target.value.replace(/[^0-9.,]/g, "").slice(0, 7) }))}
+                          placeholder="1"
+                          className={cn(INPUT_CLS, "text-center font-bold tabular-nums")}
+                        />
+                      </Field>
+                      <Field label="Harga total">
+                        <div className="flex h-[42px] items-center justify-between rounded-xl border border-[#5f1340]/15 bg-[#5f1340]/[0.03] px-3">
+                          <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
+                            {editQtyValid ? String(Math.round(editQty * 100) / 100).replace(".", ",") : "–"} × {fmtIDR(editForm.unitPrice || 0)}
+                          </span>
+                          <span className="text-sm font-black text-[#5f1340] tabular-nums">{fmtIDR(editTotal)}</span>
+                        </div>
+                      </Field>
+                    </div>
+                  )}
 
                   <Field label={editForm.type === "Masuk" ? "Asal dana (uang dari mana)" : "Sumber dana (pakai uang siapa)"}>
                     <select
@@ -1082,7 +1147,7 @@ export default function PettyCash() {
                 </p>
               </div>
               <div className="mx-5 mt-4 space-y-1.5 rounded-2xl bg-slate-50 px-4 py-3 text-xs">
-                <div className="flex justify-between gap-3"><span className="text-slate-500">Nominal</span><span className="font-black tabular-nums text-slate-800">{fmtIDR(editForm.amount)}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-slate-500">Nominal</span><span className="font-black tabular-nums text-slate-800">{fmtIDR(editTotal)}</span></div>
                 <div className="flex justify-between gap-3"><span className="text-slate-500">Outlet</span><span className="truncate text-right font-semibold text-slate-700">{(outlets.find((o) => String(o.id) === String(editForm.outletId))?.full_name) || detailRow.outletFullName || detailRow.outletName || "—"}</span></div>
                 <div className="flex justify-between gap-3"><span className="text-slate-500">Kategori</span><span className="truncate text-right font-semibold text-slate-700">{editForm.category || "—"}</span></div>
                 <div className="flex justify-between gap-3"><span className="text-slate-500">Diproses oleh</span><span className="truncate text-right font-semibold text-slate-700">{fmtEmployeeName(employeeOptions.find((e) => String(e.employee_id ?? e.id) === String(modalEmployeeId))?.full_name) || "—"}</span></div>
