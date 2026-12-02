@@ -551,6 +551,9 @@ function ItemCard({ item, index, saving, onStatusChange, open, onToggle, onViewP
               <span>·</span>
               <span className="font-semibold tabular-nums text-slate-700">{fmtIDR(item.subtotal)}</span>
               <span className={cn("rounded px-1 text-[9px] font-black", methodCode === "DC" ? "bg-violet-100 text-violet-700" : "bg-sky-100 text-sky-700")}>{methodCode}</span>
+              {Number(item.is_cleanox) === 1 && (
+                <span className="rounded px-1 text-[9px] font-black bg-cyan-100 text-cyan-800" title="Item Cleanox">Cleanox</span>
+              )}
               {hasText(item.parfume_name) && (
                 <Chip className="border-fuchsia-200 bg-fuchsia-50 text-fuchsia-700" title="Parfum item">
                   {item.parfume_name}
