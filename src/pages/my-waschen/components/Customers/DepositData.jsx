@@ -18,6 +18,12 @@ import PageHero from "../PageHero";
 import { FILTER_SECTION, TABLE_SECTION } from "../../utils/hrisUtils";
 import { CreateModal, RequestsPanel } from "./DepositRequests";
 
+/** Saldo per kategori yang > 0 — dibayar di POS lewat "Potong Saldo {kategori}". */
+const WALLET_ORDER = ["Deposit", "Kompensasi", "Partnership", "KOL", "Member"];
+const walletEntries = (r) => WALLET_ORDER
+  .map((w) => [w, Number(r?.wallet_balances?.[w]) || 0])
+  .filter(([, v]) => v > 0);
+
 const cn = (...c) => c.filter(Boolean).join(" ");
 const fmtIDR = (v) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(Number(v) || 0);
 const fmtDate = (v) => {
@@ -82,6 +88,13 @@ function DetailModal({ row, onClose }) {
               <div key={l} className="rounded-xl bg-white/10 px-2 py-2"><p className="text-[10px] text-white/60">{l}</p><p className="text-sm font-bold tabular-nums">{fmtIDR(v)}</p></div>
             ))}
           </div>
+          {walletEntries(row).length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {walletEntries(row).map(([w, v]) => (
+                <span key={w} className="rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-semibold">Saldo {w}: <span className="tabular-nums">{fmtIDR(v)}</span></span>
+              ))}
+            </div>
+          )}
         </div>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
           {!data ? <p className="py-8 text-center text-xs text-slate-400">Memuat...</p> : (
@@ -316,7 +329,12 @@ export default function DepositData() {
                       <td className="whitespace-nowrap px-4 py-3.5 text-slate-600">{fmtDate(r.last_at)}</td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-slate-700">{fmtIDR(r.total_in)}</td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-slate-500">{fmtIDR(r.total_used)}</td>
-                      <td className="whitespace-nowrap px-4 py-3.5 font-semibold text-emerald-700">{fmtIDR(r.deposit_balance)}</td>
+                      <td className="whitespace-nowrap px-4 py-3.5">
+                        <p className="font-semibold text-emerald-700">{fmtIDR(r.deposit_balance)}</p>
+                        {walletEntries(r).length > 1 && (
+                          <p className="mt-0.5 text-[10px] text-slate-400">{walletEntries(r).map(([w, v]) => `${w} ${fmtIDR(v)}`).join(" · ")}</p>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

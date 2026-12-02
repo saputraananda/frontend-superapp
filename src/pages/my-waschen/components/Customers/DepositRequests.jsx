@@ -7,6 +7,9 @@ import {
   HiOutlineArrowPath,
   HiOutlineXMark,
   HiOutlineDocumentText,
+  HiOutlineClock,
+  HiOutlineQueueList,
+  HiOutlineInboxStack,
 } from "react-icons/hi2";
 import { api, apiUpload } from "../../../../lib/api";
 import { fmtEmployeeName } from "../../utils/hrisUtils";
@@ -25,6 +28,12 @@ const STATUS_BADGE = {
   Ditolak: "border-rose-200 bg-rose-50 text-rose-700",
 };
 const STATUS_TABS = ["Semua", "Pengajuan", "Disetujui", "Ditolak"];
+const STATUS_META = {
+  Semua: { tab: "Semua", Icon: HiOutlineQueueList },
+  Pengajuan: { tab: "Menunggu", label: "Menunggu ACC", Icon: HiOutlineClock, stripe: "bg-amber-400", border: "border-amber-200" },
+  Disetujui: { tab: "Disetujui", label: "Disetujui", Icon: HiOutlineCheckCircle, stripe: "bg-emerald-500", border: "border-slate-200" },
+  Ditolak: { tab: "Ditolak", label: "Ditolak", Icon: HiOutlineXCircle, stripe: "bg-rose-400", border: "border-slate-200" },
+};
 
 /** Cari nota referensi (multi) — nomor, nama & alamat customer. */
 function NotaRefPicker({ value, onChange }) {
@@ -316,60 +325,120 @@ export function RequestsPanel({ showToast, onChanged, reloadKey = 0 }) {
 
   return (
     <>
-      <section className="rounded-2xl border border-slate-200 bg-white">
-        <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex gap-1.5 overflow-x-auto">
-            {STATUS_TABS.map((s) => (
-              <button key={s} type="button" onClick={() => setStatus(s)} className={cn("shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold", status === s ? "bg-[#5f1340] text-white" : "border border-slate-200 text-slate-600 hover:bg-slate-50")}>
-                {s}{s === "Pengajuan" && pendingCount ? ` (${pendingCount})` : ""}
-              </button>
-            ))}
+      <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50/60 p-3 sm:p-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 [scrollbar-width:none] lg:w-auto">
+            {STATUS_TABS.map((s) => {
+              const Icon = STATUS_META[s]?.Icon || HiOutlineQueueList;
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => setStatus(s)}
+                  className={cn(
+                    "flex flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-[11px] font-bold transition-colors sm:px-4 sm:text-xs",
+                    status === s ? "bg-[#5f1340] text-white shadow-sm" : "text-slate-500 hover:bg-slate-50 hover:text-slate-700"
+                  )}
+                >
+                  <Icon className="hidden h-4 w-4 shrink-0 sm:block" />
+                  <span>{STATUS_META[s]?.tab || s}</span>
+                  {s === "Pengajuan" && pendingCount > 0 && (
+                    <span className={cn("rounded-full px-1.5 text-[10px] font-black tabular-nums", status === s ? "bg-white/25 text-white" : "bg-amber-100 text-amber-800")}>{pendingCount}</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
           <div className="flex items-center gap-2">
-            <div className="relative w-full sm:w-72">
+            <div className="relative min-w-0 flex-1 lg:w-80 lg:flex-none">
               <HiOutlineMagnifyingGlass className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari customer / alasan" className={cn(INPUT, "pl-9")} />
             </div>
-            <button type="button" onClick={load} className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50" title="Muat ulang"><HiOutlineArrowPath className={cn("h-4 w-4", loading && "animate-spin")} /></button>
+            <button type="button" onClick={load} className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-500 hover:bg-slate-50" title="Muat ulang"><HiOutlineArrowPath className={cn("h-4 w-4", loading && "animate-spin")} /></button>
           </div>
         </div>
 
-        {loading ? (
-          <p className="py-12 text-center text-xs text-slate-400">Memuat...</p>
+        {loading && rows.length === 0 ? (
+          <p className="py-14 text-center text-xs text-slate-400">Memuat...</p>
         ) : rows.length === 0 ? (
-          <p className="py-14 text-center text-sm font-semibold text-slate-400">Belum ada pengajuan deposit</p>
+          <div className="flex flex-col items-center gap-2 py-16 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400"><HiOutlineInboxStack className="h-6 w-6" /></span>
+            <p className="text-sm font-semibold text-slate-500">Belum ada pengajuan deposit</p>
+            <p className="text-xs text-slate-400">{status === "Semua" ? "Pengajuan dari POS atau admin akan tampil di sini." : `Tidak ada pengajuan berstatus ${STATUS_META[status]?.tab || status}.`}</p>
+          </div>
         ) : (
-          <ul className="divide-y divide-slate-100">
-            {rows.map((r) => (
-              <li key={r.id} className="flex flex-col gap-3 p-4 lg:flex-row lg:items-start lg:justify-between">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold text-slate-800">{r.customerName || "—"}</span>
-                    <span className="text-[11px] text-slate-400">{r.customerPhone || ""}</span>
-                    <span className={cn("rounded-full border px-2 py-0.5 text-[10px] font-bold", STATUS_BADGE[r.status])}>{r.status}</span>
-                    <span className="rounded-full border border-cyan-200 bg-cyan-50 px-2 py-0.5 text-[10px] font-bold text-cyan-800">{r.category}</span>
-                    <span className="text-[10px] font-semibold text-slate-400">{r.source === "SuperApp" ? "Dibuat admin" : "Dari POS"}</span>
+          <div className={cn("grid grid-cols-1 gap-3 p-3 sm:p-4 xl:grid-cols-2", loading && "opacity-60")}>
+            {rows.map((r) => {
+              const meta = STATUS_META[r.status] || STATUS_META.Pengajuan;
+              const StatusIcon = meta.Icon;
+              return (
+                <article key={r.id} className={cn("relative flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-white shadow-sm", meta.border)}>
+                  <span className={cn("absolute inset-y-0 left-0 w-1", meta.stripe)} />
+                  <div className="flex items-start gap-3 p-4 pl-5">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#5f1340]/10 text-sm font-black text-[#5f1340]">
+                      {String(r.customerName || "?").trim().charAt(0).toUpperCase()}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-slate-800">{r.customerName || "—"}</p>
+                          <p className="truncate text-[11px] text-slate-400">{r.customerPhone || "—"} · {r.outletName || "—"}</p>
+                        </div>
+                        <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold", STATUS_BADGE[r.status])}>
+                          <StatusIcon className="h-3.5 w-3.5" />{meta.label}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2.5">
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                          <span className="rounded-md bg-cyan-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-cyan-800 ring-1 ring-cyan-200">{r.category}</span>
+                          <span className="text-[10px] font-semibold text-slate-400">{r.source === "SuperApp" ? "Dibuat admin" : "Dari POS"}</span>
+                        </div>
+                        <p className={cn("shrink-0 text-base font-black tabular-nums", r.status === "Ditolak" ? "text-slate-400 line-through" : r.status === "Disetujui" ? "text-emerald-700" : "text-slate-800")}>
+                          +{fmtIDR(r.amount)}
+                        </p>
+                      </div>
+
+                      {r.reason && (
+                        <p className="mt-2.5 break-words text-xs leading-relaxed text-slate-600"><span className="font-semibold text-slate-400">Alasan: </span>{r.reason}</p>
+                      )}
+                      {r.refTransactions.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {r.refTransactions.map((x) => (
+                            <span key={x.order_no || x.id} className="inline-flex items-center gap-1 rounded-lg border border-[#5f1340]/15 bg-[#5f1340]/5 px-2 py-0.5 font-mono text-[10px] font-bold text-[#5f1340]">
+                              <HiOutlineDocumentText className="h-3 w-3" />{x.order_no}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {r.status === "Ditolak" && r.rejectedReason && (
+                        <p className="mt-2.5 rounded-xl border border-rose-100 bg-rose-50 px-3 py-2 text-[11px] text-rose-700"><b>Alasan ditolak:</b> {r.rejectedReason}</p>
+                      )}
+
+                      <ol className="mt-3 space-y-1 border-t border-dashed border-slate-200 pt-2.5 text-[11px] text-slate-500">
+                        <li className="flex items-center gap-2">
+                          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-slate-300" />
+                          <span className="min-w-0">Diajukan <b className="font-semibold text-slate-600">{fmtEmployeeName(r.requestedByName) || "—"}</b> · {fmtDate(r.createdAt)}</span>
+                        </li>
+                        {r.reviewedByName && (
+                          <li className="flex items-center gap-2">
+                            <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", meta.stripe)} />
+                            <span className="min-w-0">{r.status} oleh <b className="font-semibold text-slate-600">{fmtEmployeeName(r.reviewedByName)}</b> · {fmtDate(r.reviewedAt)}</span>
+                          </li>
+                        )}
+                      </ol>
+                    </div>
                   </div>
-                  <p className="text-xs text-slate-600">{r.reason}</p>
-                  {r.refTransactions.length > 0 && <p className="break-all font-mono text-[11px] font-bold text-[#5f1340]">Nota: {r.refTransactions.map((x) => x.order_no).join(", ")}</p>}
-                  <p className="text-[11px] text-slate-400">
-                    {r.outletName || "—"} · Diajukan {fmtEmployeeName(r.requestedByName) || "—"} · {fmtDate(r.createdAt)}
-                    {r.reviewedByName ? ` · ${r.status} oleh ${r.reviewedByName} ${fmtDate(r.reviewedAt)}` : ""}
-                  </p>
-                  {r.status === "Ditolak" && r.rejectedReason && <p className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700"><b>Alasan ditolak:</b> {r.rejectedReason}</p>}
-                </div>
-                <div className="flex shrink-0 items-center gap-3 lg:flex-col lg:items-end">
-                  <p className="text-base font-black tabular-nums text-emerald-700">+{fmtIDR(r.amount)}</p>
                   {r.status === "Pengajuan" && (
-                    <div className="flex gap-2">
-                      <button type="button" onClick={() => { setRejectTarget(r); setRejectReason(""); }} className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100"><HiOutlineXCircle className="h-4 w-4" /> Tolak</button>
-                      <button type="button" onClick={() => setApproveTarget(r)} className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700"><HiOutlineCheckCircle className="h-4 w-4" /> Setujui</button>
+                    <div className="mt-auto grid grid-cols-2 gap-2 border-t border-slate-100 bg-slate-50/60 px-4 py-3 pl-5">
+                      <button type="button" onClick={() => { setRejectTarget(r); setRejectReason(""); }} className="inline-flex items-center justify-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50"><HiOutlineXCircle className="h-4 w-4" /> Tolak</button>
+                      <button type="button" onClick={() => setApproveTarget(r)} className="inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700"><HiOutlineCheckCircle className="h-4 w-4" /> Setujui</button>
                     </div>
                   )}
-                </div>
-              </li>
-            ))}
-          </ul>
+                </article>
+              );
+            })}
+          </div>
         )}
       </section>
 
