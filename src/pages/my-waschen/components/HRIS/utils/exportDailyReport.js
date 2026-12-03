@@ -5,15 +5,14 @@ import {
 } from "./excelShared";
 
 /**
- * Export Daily Report Waschen (sama dengan Export Excel di Daily Report My Waschen POS):
- * satu sheet per shift = ringkasan shift + tabel nota yang dibayar di shift itu.
- * Ditambah sheet "Ringkasan" di depan yang merangkum semua shift (berguna untuk banyak outlet).
+ * Export Daily Report Waschen — 2 jenis sheet:
+ *   - "Ringkasan": satu baris per shift (semua outlet dalam satu sheet).
+ *   - "Detail": seluruh nota yang dibayar di rentang tanggal, urut waktu bayar.
+ *     Satu outlet → satu sheet "Detail"; banyak outlet → satu sheet "Detail <outlet>" per outlet.
  */
 
 const num = (v) => Number(v) || 0;
 const moneyTotal = { ...totalStyle, alignment: { horizontal: "right", vertical: "center" }, numFmt: '"Rp" #,##0' };
-const idr = (v) => `Rp ${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(num(v))}`;
-const idrOrDash = (v) => (v == null ? "-" : idr(v));
 
 const shiftLabel = (s) => (Number(s.shiftNumber) === 2 ? "Siang" : "Pagi");
 const outletOf = (s) => s.outletFullName || s.outletName || `Outlet #${s.outletId}`;
@@ -26,12 +25,11 @@ const fmtTime = (v) => {
 const payLabel = (t) => `${t.paymentStatus === "DP" ? "DP " : ""}${t.paymentMethod || "-"}`;
 
 /** Nama sheet unik (maks 31 karakter, tanpa karakter terlarang) */
-function sheetName(s, used) {
-  const base = `${s.outletCode || s.outletName || s.outletId} ${shiftLabel(s)} #${s.id}`
-    .replace(/[\\/?*[\]:]/g, "-");
-  let name = base.slice(0, 31);
+function uniqueSheetName(base, used) {
+  const clean = String(base).replace(/[\\/?*[\]:]/g, "-");
+  let name = clean.slice(0, 31);
   let i = 2;
-  while (used.has(name)) name = `${base.slice(0, 28)}-${i++}`;
+  while (used.has(name)) name = `${clean.slice(0, 28)}-${i++}`;
   used.add(name);
   return name;
 }
@@ -42,28 +40,24 @@ function depositText(d) {
   return `Sudah diupload${d.uploadedByName ? ` oleh ${person(d.uploadedByName)}` : ""}${d.uploadedAt ? ` · ${fmtDateTime(d.uploadedAt)}` : ""}${d.isLate ? ` (terlambat ${d.lateDays} hari)` : ""}`;
 }
 
-function buildShiftSheet(s, { dateLabel }) {
-  const txns = s.transactions || [];
-  const lines = [
-    `Shift ${shiftLabel(s)} #${s.id} · Status ${s.status || "-"}${s.closeType ? ` · ${s.closeType}` : ""} · ${dateLabel}`,
-    `Dibuka: ${fmtDateTime(s.openedAt)} oleh ${person(s.openerName)}   |   Ditutup: ${s.closedAt ? `${fmtDateTime(s.closedAt)} oleh ${person(s.closedByName)}` : "-"}`,
-    `Cash Modal Open: ${idr(s.initialCash)}   |   Petty Open: ${idr(s.initialPettyCash)}   |   Cash Aktual Close: ${idrOrDash(s.actualCash)}   |   Revenue Dilaporkan: ${idrOrDash(s.declaredRevenue)}`,
-    `Expected Cash: ${idr(s.expectedCash)}   |   Selisih: ${idr(s.difference)}   |   Petty Aktual Close: ${idrOrDash(s.actualPettyCash)}`,
-    `Revenue Tunai: ${idr(s.revenueTunai)}   |   Revenue Non Tunai: ${idr(s.revenueNonTunai)}   |   Revenue Total: ${idr(s.revenueTotal)}`,
-    `Setoran Tunai: ${depositText(s.deposit)}`,
-    ...(s.openImbalanceReason ? [`Alasan imbalance open: ${s.openImbalanceReason}`] : []),
-    ...(s.closingNotes ? [`Catatan closing: ${s.closingNotes}`] : []),
-    exportedAtText(),
-  ];
+/** Detail satu outlet: semua nota yang dibayar di shift-shift outlet itu, urut waktu bayar. */
+function buildDetailSheet(outletShifts, { dateLabel, outletLabel }) {
+  const items = [];
+  for (const s of outletShifts) {
+    for (const t of s.transactions || []) items.push({ t, s });
+  }
+  items.sort((a, b) => new Date(a.t.lastPaidAt || 0) - new Date(b.t.lastPaidAt || 0));
 
-  const H = ["Tanggal", "Jam", "No Nota", "Customer", "Alamat", "Pembuat Nota", "Bayar", "Nominal", "Disetujui"];
-  const rows = txns.map((t, i) => {
+  const H = ["Tanggal", "Jam", "Shift", "Penanggung Jawab Shift", "No Nota", "Customer", "Alamat", "Pembuat Nota", "Bayar", "Nominal", "Disetujui"];
+  const rows = items.map(({ t, s }, i) => {
     const alt = i % 2 === 1;
     const cc = cellStyle(alt, "center");
     const when = t.lastPaidAt;
     return [
       cell(fmtDate(when), cc),
       cell(fmtTime(when), cc),
+      cell(shiftLabel(s), cc),
+      cell(person(s.openerName), cellStyle(alt)),
       cell(t.orderNo, cellStyle(alt)),
       cell(t.customerName || "-", cellStyle(alt)),
       cell(t.customerAddress || "", cellStyle(alt)),
@@ -73,20 +67,26 @@ function buildShiftSheet(s, { dateLabel }) {
       cell(t.isVerified ? "Ya" : "Belum", statusStyle(t.isVerified ? "lunas" : "pengajuan", alt)),
     ];
   });
-  const total = txns.reduce((sum, t) => sum + num(t.paidHere), 0);
+  const total = items.reduce((sum, { t }) => sum + num(t.paidHere), 0);
 
   return buildSheet({
-    title: `Daily Report · ${outletOf(s)} · Shift ${shiftLabel(s)}`,
-    lines,
+    title: `Detail Daily Report · ${outletLabel}`,
+    lines: [
+      `Tanggal: ${dateLabel}   |   ${outletShifts.length} shift   |   ${items.length} nota dibayar`,
+      exportedAtText(),
+    ],
     headers: H,
-    rows: rows.length ? rows : [emptyRow(H.length, "Belum ada nota dibayar di shift ini")],
-    total: txns.length ? [
-      cell("", totalStyle), cell("", totalStyle), cell("", totalStyle), cell("", totalStyle), cell("", totalStyle), cell("", totalStyle),
-      cell(`TOTAL (${txns.length} nota)`, totalLabelStyle), cell(total, moneyTotal), cell("", totalStyle),
+    rows: rows.length ? rows : [emptyRow(H.length, "Belum ada nota dibayar di rentang ini")],
+    total: items.length ? [
+      ...Array.from({ length: 8 }, () => cell("", totalStyle)),
+      cell(`TOTAL (${items.length} nota)`, totalLabelStyle), cell(total, moneyTotal), cell("", totalStyle),
     ] : undefined,
-    widths: [13, 8, 24, 26, 34, 24, 18, 16, 12],
+    widths: [13, 8, 12, 24, 24, 26, 34, 24, 18, 16, 12],
   });
 }
+
+/** Kolom rekon di sheet Ringkasan (kosong, diisi manual). */
+const REKON_HEADERS = ["Rekon Code", "Revenue", "Gap", "Rekon Revenue", "Tanggal Transfer", "Remarks", "Presentase"];
 
 function buildSummarySheet(shifts, { dateLabel, filters }) {
   const lines = [
@@ -104,6 +104,8 @@ function buildSummarySheet(shifts, { dateLabel, filters }) {
   const H = [
     "No", "Outlet", "Shift", "Status", "Dibuka Oleh", "Buka", "Tutup", "Cash Modal Open", "Petty Open",
     "Cash Aktual Close", "Expected Cash", "Selisih", "Revenue Tunai", "Revenue Non Tunai", "Revenue Total", "Revenue Dilaporkan", "Jumlah Nota", "Total Nota Dibayar", "Setoran Tunai",
+    // Kolom rekon: dikosongkan, diisi manual tim finance
+    ...REKON_HEADERS,
   ];
   const rows = shifts.map((s, i) => {
     const alt = i % 2 === 1;
@@ -113,7 +115,7 @@ function buildSummarySheet(shifts, { dateLabel, filters }) {
     return [
       cell(i + 1, numStyle(alt)),
       cell(outletOf(s), cellStyle(alt)),
-      cell(`${shiftLabel(s)} #${s.id}`, cc),
+      cell(shiftLabel(s), cc),
       cell(`${s.status || "-"}${s.closeType ? ` · ${s.closeType}` : ""}`, cc),
       cell(person(s.openerName), cellStyle(alt)),
       cell(fmtDateTime(s.openedAt), cc),
@@ -130,6 +132,7 @@ function buildSummarySheet(shifts, { dateLabel, filters }) {
       cell(nota.length, numStyle(alt)),
       cell(nota.reduce((sum, t) => sum + num(t.paidHere), 0), moneyStyle(alt, C.textDark, true)),
       cell(depositText(s.deposit), cellStyle(alt)),
+      ...REKON_HEADERS.map(() => cell("", cellStyle(alt))),
     ];
   });
   const sumBy = (fn) => shifts.reduce((sum, s) => sum + fn(s), 0);
@@ -153,8 +156,9 @@ function buildSummarySheet(shifts, { dateLabel, filters }) {
       cell(sumBy((s) => (s.transactions || []).length), totalStyle),
       cell(sumBy((s) => (s.transactions || []).reduce((a, t) => a + num(t.paidHere), 0)), moneyTotal),
       cell("", totalStyle),
+      ...REKON_HEADERS.map(() => cell("", totalStyle)),
     ] : undefined,
-    widths: [5, 30, 14, 16, 26, 20, 20, 17, 15, 17, 16, 15, 16, 17, 17, 18, 12, 19, 40],
+    widths: [5, 30, 14, 16, 26, 20, 20, 17, 15, 17, 16, 15, 16, 17, 17, 18, 12, 19, 40, 16, 16, 14, 16, 16, 30, 12],
   });
 }
 
@@ -168,9 +172,24 @@ export function exportDailyReportWaschenExcel({ shifts = [], date, dateTo = null
   const end = dateTo || date;
   const dateLabel = end && end !== date ? `${fmtDate(date)} – ${fmtDate(end)}` : fmtDate(date);
   const used = new Set(["Ringkasan"]);
+
+  // Kelompokkan shift per outlet (urutan kemunculan dipertahankan)
+  const byOutlet = new Map();
+  for (const s of shifts) {
+    const key = String(s.outletId ?? outletOf(s));
+    if (!byOutlet.has(key)) byOutlet.set(key, []);
+    byOutlet.get(key).push(s);
+  }
+  const multi = byOutlet.size > 1;
+  const details = [...byOutlet.values()].map((list) => {
+    const s0 = list[0];
+    const name = multi ? uniqueSheetName(`Detail ${s0.outletCode || s0.outletName || s0.outletId}`, used) : uniqueSheetName("Detail", used);
+    return { name, ws: buildDetailSheet(list, { dateLabel, outletLabel: outletOf(s0) }) };
+  });
+
   const sheets = [
     { name: "Ringkasan", ws: buildSummarySheet(shifts, { dateLabel, filters }) },
-    ...shifts.map((s) => ({ name: sheetName(s, used), ws: buildShiftSheet(s, { dateLabel }) })),
+    ...(details.length ? details : [{ name: "Detail", ws: buildDetailSheet([], { dateLabel, outletLabel: filters.outlet || "Semua Outlet" }) }]),
   ];
   saveWorkbook(sheets, `daily-report_waschen_${date}${end && end !== date ? `_sd_${end}` : ""}.xlsx`);
 }
