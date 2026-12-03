@@ -41,6 +41,9 @@ function depositText(d) {
 }
 
 /** Detail satu outlet: semua nota yang dibayar di shift-shift outlet itu, urut waktu bayar. */
+/** Kolom rekon di sheet Detail (kosong, diisi manual tim finance). */
+const REKON_HEADERS = ["Rekon Code", "Revenue", "Gap", "Rekon Revenue", "Tanggal Transfer", "Remarks", "Presentase"];
+
 function buildDetailSheet(outletShifts, { dateLabel, outletLabel }) {
   const items = [];
   for (const s of outletShifts) {
@@ -48,7 +51,7 @@ function buildDetailSheet(outletShifts, { dateLabel, outletLabel }) {
   }
   items.sort((a, b) => new Date(a.t.lastPaidAt || 0) - new Date(b.t.lastPaidAt || 0));
 
-  const H = ["Tanggal", "Jam", "Shift", "Penanggung Jawab Shift", "No Nota", "Customer", "Alamat", "Pembuat Nota", "Bayar", "Nominal", "Disetujui"];
+  const H = ["Tanggal", "Jam", "Shift", "Penanggung Jawab Shift", "No Nota", "Customer", "Alamat", "Pembuat Nota", "Bayar", "Nominal", "Disetujui", ...REKON_HEADERS];
   const rows = items.map(({ t, s }, i) => {
     const alt = i % 2 === 1;
     const cc = cellStyle(alt, "center");
@@ -65,6 +68,7 @@ function buildDetailSheet(outletShifts, { dateLabel, outletLabel }) {
       cell(payLabel(t), cc),
       cell(num(t.paidHere), moneyStyle(alt, C.textDark, true)),
       cell(t.isVerified ? "Ya" : "Belum", statusStyle(t.isVerified ? "lunas" : "pengajuan", alt)),
+      ...REKON_HEADERS.map(() => cell("", cellStyle(alt))),
     ];
   });
   const total = items.reduce((sum, { t }) => sum + num(t.paidHere), 0);
@@ -80,13 +84,11 @@ function buildDetailSheet(outletShifts, { dateLabel, outletLabel }) {
     total: items.length ? [
       ...Array.from({ length: 8 }, () => cell("", totalStyle)),
       cell(`TOTAL (${items.length} nota)`, totalLabelStyle), cell(total, moneyTotal), cell("", totalStyle),
+      ...REKON_HEADERS.map(() => cell("", totalStyle)),
     ] : undefined,
-    widths: [13, 8, 12, 24, 24, 26, 34, 24, 18, 16, 12],
+    widths: [13, 8, 12, 24, 24, 26, 34, 24, 18, 16, 12, 16, 16, 14, 16, 16, 30, 12],
   });
 }
-
-/** Kolom rekon di sheet Ringkasan (kosong, diisi manual). */
-const REKON_HEADERS = ["Rekon Code", "Revenue", "Gap", "Rekon Revenue", "Tanggal Transfer", "Remarks", "Presentase"];
 
 function buildSummarySheet(shifts, { dateLabel, filters }) {
   const lines = [
@@ -104,8 +106,6 @@ function buildSummarySheet(shifts, { dateLabel, filters }) {
   const H = [
     "No", "Outlet", "Shift", "Status", "Dibuka Oleh", "Buka", "Tutup", "Cash Modal Open", "Petty Open",
     "Cash Aktual Close", "Expected Cash", "Selisih", "Revenue Tunai", "Revenue Non Tunai", "Revenue Total", "Revenue Dilaporkan", "Jumlah Nota", "Total Nota Dibayar", "Setoran Tunai",
-    // Kolom rekon: dikosongkan, diisi manual tim finance
-    ...REKON_HEADERS,
   ];
   const rows = shifts.map((s, i) => {
     const alt = i % 2 === 1;
@@ -132,7 +132,6 @@ function buildSummarySheet(shifts, { dateLabel, filters }) {
       cell(nota.length, numStyle(alt)),
       cell(nota.reduce((sum, t) => sum + num(t.paidHere), 0), moneyStyle(alt, C.textDark, true)),
       cell(depositText(s.deposit), cellStyle(alt)),
-      ...REKON_HEADERS.map(() => cell("", cellStyle(alt))),
     ];
   });
   const sumBy = (fn) => shifts.reduce((sum, s) => sum + fn(s), 0);
@@ -156,9 +155,8 @@ function buildSummarySheet(shifts, { dateLabel, filters }) {
       cell(sumBy((s) => (s.transactions || []).length), totalStyle),
       cell(sumBy((s) => (s.transactions || []).reduce((a, t) => a + num(t.paidHere), 0)), moneyTotal),
       cell("", totalStyle),
-      ...REKON_HEADERS.map(() => cell("", totalStyle)),
     ] : undefined,
-    widths: [5, 30, 14, 16, 26, 20, 20, 17, 15, 17, 16, 15, 16, 17, 17, 18, 12, 19, 40, 16, 16, 14, 16, 16, 30, 12],
+    widths: [5, 30, 14, 16, 26, 20, 20, 17, 15, 17, 16, 15, 16, 17, 17, 18, 12, 19, 40],
   });
 }
 
