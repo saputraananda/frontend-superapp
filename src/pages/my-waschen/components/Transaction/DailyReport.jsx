@@ -346,9 +346,14 @@ function ShiftCard({ s, copied, onCopy, onEdit }) {
         <h3 className="mb-2 text-[11px] font-black uppercase tracking-wider text-slate-500">Revenue (pembayaran masuk)</h3>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3">
           <Tile label="Revenue tunai" value={fmtIDR(s.revenueTunai)} tone="soft" />
-          <Tile label="Revenue non tunai" value={fmtIDR(s.revenueNonTunai)} hint="QRIS, transfer, debit, potong saldo" tone="soft" />
+          <Tile label="Revenue non tunai" value={fmtIDR(s.revenueNonTunai)} hint="QRIS, transfer, debit, saldo member/deposit" tone="soft" />
           <Tile label="Revenue total" value={fmtIDR(s.revenueTotal)} tone="brand" />
         </div>
+        {n(s.revenueNonRevenue) > 0 && (
+          <p className="mt-2 rounded-xl border border-cyan-200 bg-cyan-50 px-3 py-2 text-[11px] text-cyan-900">
+            Potong Saldo Kompensasi/Partnership/KOL <strong>{fmtIDR(s.revenueNonRevenue)}</strong> — bukan revenue, tetap tanggung jawab shift ini (notanya ada di daftar transaksi).
+          </p>
+        )}
         {closed && s.declaredRevenue != null && Math.round(n(s.declaredRevenue)) !== Math.round(n(s.revenueTotal)) && (
           <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
             Revenue yang dilaporkan saat closing <strong>{fmtIDR(s.declaredRevenue)}</strong> berbeda dengan pembayaran tercatat{" "}

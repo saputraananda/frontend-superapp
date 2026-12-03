@@ -114,6 +114,16 @@ function DropPointBadge({ row }) {
   );
 }
 
+/** Nota Compliment: dibayar Potong Saldo Kompensasi/Partnership/KOL — tidak masuk revenue. */
+function ComplimentBadge({ row }) {
+  if (!row.isCompliment) return null;
+  return (
+    <span className="mt-1 ml-1 inline-flex rounded-md border border-cyan-200 bg-cyan-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-cyan-800" title="Dibayar dengan Potong Saldo Kompensasi/Partnership/KOL — tidak masuk revenue">
+      Compliment
+    </span>
+  );
+}
+
 function TransactionMobileCard({ row, printingId, onOpen, onPay, onPrint, onDelete }) {
   return (
     <div
@@ -135,6 +145,7 @@ function TransactionMobileCard({ row, printingId, onOpen, onPay, onPrint, onDele
             </span>
           ) : null}
           <DropPointBadge row={row} />
+          <ComplimentBadge row={row} />
         </div>
         <WorkBadge pct={row.workStatus} />
       </div>
@@ -639,6 +650,7 @@ export default function HistoryTransaction({
                       </span>
                     ) : null}
                     <DropPointBadge row={row} />
+                    <ComplimentBadge row={row} />
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-slate-700">{fmtDateTime(row.orderDate) || "—"}</td>
                   <td className="px-4 py-3 whitespace-nowrap text-slate-700">{fmtDateTime(settledDate(row)) || "—"}</td>

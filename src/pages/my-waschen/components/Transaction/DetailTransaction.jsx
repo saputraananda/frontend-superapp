@@ -882,6 +882,11 @@ export default function DetailTransaction() {
                   Diantar
                 </span>
               )}
+              {order.isCompliment && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-cyan-300/40 bg-cyan-400/20 px-2.5 py-0.5 text-[11px] font-bold text-cyan-50" title="Dibayar dengan Potong Saldo Kompensasi/Partnership/KOL — tidak masuk revenue">
+                  Compliment
+                </span>
+              )}
             </p>
           )}
         </div>
