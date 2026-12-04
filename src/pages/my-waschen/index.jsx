@@ -29,6 +29,7 @@ import {
   HiOutlinePrinter,
   HiOutlineArchiveBox,
   HiOutlineChartBarSquare,
+  HiOutlinePresentationChartLine,
   HiOutlineCalendarDays,
   HiOutlineClock,
   HiOutlineClipboardDocumentCheck,
@@ -63,6 +64,26 @@ function readStoredSidebarWidth() {
 }
 
 const MENU_SECTIONS = [
+  {
+    id: "dashboard",
+    label: "Dashboard",
+    icon: HiOutlineChartBarSquare,
+    items: [
+      {
+        to: "/my-waschen",
+        icon: HiOutlinePresentationChartLine,
+        label: "Revenue",
+        description: "Tren revenue & performa per outlet",
+        end: true,
+      },
+      {
+        to: "/my-waschen/dashboard/piutang",
+        icon: HiOutlineBanknotes,
+        label: "Piutang",
+        description: "Nota belum lunas & umur piutang",
+      },
+    ],
+  },
   {
     id: "hris",
     label: "HRIS",
@@ -123,13 +144,6 @@ const MENU_SECTIONS = [
     label: "Transaksi",
     icon: HiOutlineReceiptPercent,
     items: [
-      {
-        to: "/my-waschen",
-        icon: HiOutlineSquares2X2,
-        label: "Dashboard",
-        description: "Ringkasan & statistik bisnis",
-        end: true,
-      },
       {
         to: "/my-waschen/transactions",
         icon: HiOutlineClipboardDocumentList,
