@@ -539,7 +539,7 @@ export default function PettyCash() {
             <StatCell
               label="Saldo petty cash"
               value={fmtIDR(summary.currentBalance)}
-              hint={summary.hasOpenShift ? "Shift sedang terbuka" : "Tidak ada shift terbuka"}
+              hint="Kas Masuk − Kas Keluar"
               valueClass="text-[#5f1340]"
             />
           )}
