@@ -82,6 +82,12 @@ const MENU_SECTIONS = [
         label: "Piutang",
         description: "Nota belum lunas & umur piutang",
       },
+      {
+        to: "/my-waschen/dashboard/operasional",
+        icon: HiOutlineClipboardDocumentCheck,
+        label: "Operasional",
+        description: "Kg, nota, pengerjaan, komplain & petty cash",
+      },
     ],
   },
   {

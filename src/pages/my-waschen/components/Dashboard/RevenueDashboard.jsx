@@ -130,7 +130,24 @@ export default function RevenueDashboard() {
       ) : data && (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard icon={HiOutlineBanknotes} label="Revenue" value={fmtIDR(s.revenue)} sub={`${fmtNum(s.nota_count)} nota`} />
+            <StatCard
+              icon={HiOutlineBanknotes}
+              label="Revenue"
+              value={fmtIDR(s.revenue)}
+              sub={
+                <span className="whitespace-normal">
+                  {fmtNum(s.nota_count)} nota
+                  {Number(s.cleanox_cut) > 0 && (
+                    <span
+                      className="font-semibold text-violet-700"
+                      title={`${fmtNum(s.cleanox_nota_count)} nota Cleanox — 70% bagian Cleanox. Total Sales Portal = Revenue − potongan ini (${fmtIDR(s.revenue - s.cleanox_cut)})`}
+                    >
+                      {" "}· Potongan Cleanox 70%: {fmtIDR(s.cleanox_cut)}
+                    </span>
+                  )}
+                </span>
+              }
+            />
             <StatCard
               icon={HiOutlineWallet}
               label="Tunai"

@@ -131,6 +131,7 @@ import EmployeeCleanoxDetail from "./pages/cleanox-management/components/[id]";
 import MyWaschen from "./pages/my-waschen";
 import RevenueDashboard from "./pages/my-waschen/components/Dashboard/RevenueDashboard";
 import ReceivablesDashboard from "./pages/my-waschen/components/Dashboard/ReceivablesDashboard";
+import OperationalDashboard from "./pages/my-waschen/components/Dashboard/OperationalDashboard";
 import EmployeeWaschen from "./pages/my-waschen/components/HRIS/EmployeeWaschen";
 import EmployeeWaschenDetail from "./pages/my-waschen/components/HRIS/[id]";
 import CategoryServices from "./pages/my-waschen/components/MasterData/CategoryServices";
@@ -706,6 +707,7 @@ export default function App() {
           <Route path="/my-waschen" element={<RevenueDashboard />} />
           <Route path="/my-waschen/dashboard/revenue" element={<Navigate to="/my-waschen" replace />} />
           <Route path="/my-waschen/dashboard/piutang" element={<ReceivablesDashboard />} />
+          <Route path="/my-waschen/dashboard/operasional" element={<OperationalDashboard />} />
           <Route path="/my-waschen/employees" element={<EmployeeWaschen />} />
           <Route path="/my-waschen/employees/:id" element={<EmployeeWaschenDetail />} />
           <Route path="/my-waschen/hris/absensi" element={<AbsensiWaschen />} />
