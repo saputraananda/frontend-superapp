@@ -12,9 +12,10 @@ const fieldCls = (active) =>
       : "border-slate-200 bg-white text-slate-600 hover:border-slate-300",
   );
 
-/** Dropdown checkbox: kosong = semua. */
-export function MultiSelect({ options, value, onChange, allLabel, unitLabel, className, buttonClassName }) {
+/** Dropdown checkbox: kosong = semua. `searchable` → kotak cari (untuk daftar panjang); `hint` → teks kecil di samping opsi. */
+export function MultiSelect({ options, value, onChange, allLabel, unitLabel, className, buttonClassName, searchable = false }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const ref = useRef(null);
 
   useEffect(() => {
@@ -55,7 +56,19 @@ export function MultiSelect({ options, value, onChange, allLabel, unitLabel, cla
             {allLabel}
             {!value.length && <HiOutlineCheck className="h-3.5 w-3.5" />}
           </button>
-          {options.map((o) => {
+          {searchable && (
+            <input
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Cari…"
+              className="mb-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs outline-none focus:border-[#5f1340]/40"
+            />
+          )}
+          {(searchable && query.trim()
+            ? options.filter((o) => `${o.label} ${o.hint || ""}`.toLowerCase().includes(query.trim().toLowerCase()))
+            : options
+          ).map((o) => {
             const checked = value.includes(o.value);
             return (
               <label
@@ -71,7 +84,8 @@ export function MultiSelect({ options, value, onChange, allLabel, unitLabel, cla
                   onChange={() => toggle(o.value)}
                   className="h-3.5 w-3.5 rounded border-slate-300 accent-[#5f1340]"
                 />
-                {o.label}
+                <span className="min-w-0 flex-1">{o.label}</span>
+                {o.hint && <span className="shrink-0 text-[10px] text-slate-400">{o.hint}</span>}
               </label>
             );
           })}

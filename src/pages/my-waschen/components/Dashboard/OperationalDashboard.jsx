@@ -155,17 +155,28 @@ export default function OperationalDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // Filter layanan (Master Layanan)
+  const [services, setServices] = useState([]);
+  const [serviceIds, setServiceIds] = useState([]);
+  const serviceOptions = useMemo(
+    () => services.map((sv) => ({ value: String(sv.id), label: sv.name, hint: sv.category_name || "" })),
+    [services],
+  );
+  const serviceFiltered = serviceIds.length > 0;
+
   useEffect(() => {
     api("/waschen/outlets").then((res) => setOutlets(res.data || [])).catch(() => {});
+    api("/waschen/services?isActive=1&sortBy=name&sortDir=asc").then((res) => setServices(res.data || [])).catch(() => {});
   }, []);
 
   const baseQs = useCallback(() => {
     const qs = new URLSearchParams();
     if (outletIds.length) qs.set("outletId", outletIds.join(","));
+    if (serviceIds.length) qs.set("serviceId", serviceIds.join(","));
     if (dateFrom) qs.set("dateFrom", dateFrom);
     if (dateTo) qs.set("dateTo", dateTo);
     return qs;
-  }, [outletIds, dateFrom, dateTo]);
+  }, [outletIds, serviceIds, dateFrom, dateTo]);
 
   const load = useCallback(async (silent = false) => {
     if (!silent) {
@@ -209,7 +220,7 @@ export default function OperationalDashboard() {
     const t = window.setTimeout(() => setDebounced(search.trim()), 400);
     return () => window.clearTimeout(t);
   }, [search]);
-  useEffect(() => setPage(1), [tab, status, backlog, debounced, outletIds, dateFrom, dateTo]);
+  useEffect(() => setPage(1), [tab, status, backlog, debounced, outletIds, serviceIds, dateFrom, dateTo]);
 
   useEffect(() => {
     let cancel = false;
@@ -255,19 +266,41 @@ export default function OperationalDashboard() {
       </PageHero>
 
       <section className="min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4 lg:p-5">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-3">
-          <MultiSelect options={outletOptions} value={outletIds} onChange={setOutletIds} allLabel="Semua Outlet" unitLabel="outlet" />
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:gap-3">
+          <div className="min-w-0">
+            <p className={LABEL}>Outlet</p>
+            <MultiSelect className="mt-1" options={outletOptions} value={outletIds} onChange={setOutletIds} allLabel="Semua Outlet" unitLabel="outlet" />
+          </div>
+          <div className="min-w-0">
+            <p className={LABEL}>Layanan</p>
+            <MultiSelect className="mt-1" options={serviceOptions} value={serviceIds} onChange={setServiceIds} allLabel="Semua Layanan" unitLabel="layanan" searchable />
+          </div>
           <button
             type="button"
             onClick={() => load()}
             disabled={loading}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#5f1340] px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-[#4d0f34] disabled:opacity-60 sm:w-auto"
+            className="inline-flex w-full items-center justify-center gap-1.5 self-end rounded-xl bg-[#5f1340] px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-[#4d0f34] disabled:opacity-60 sm:w-auto"
           >
             <HiOutlineArrowPath className={cn("h-4 w-4", loading && "animate-spin")} />
             Refresh
           </button>
         </div>
         <DateFilter f={dateFilter} />
+        {serviceFiltered && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-900">
+            <span>
+              Filter layanan aktif: Kg, satuan, posisi pengerjaan & karyawan hanya item layanan terpilih ·
+              nota & revenue = nota yang berisi layanan tsb · petty cash & komplain tidak terfilter layanan.
+            </span>
+            <button
+              type="button"
+              onClick={() => setServiceIds([])}
+              className="ml-auto rounded-lg border border-sky-300 bg-white px-2.5 py-1 font-semibold text-sky-800 hover:bg-sky-100"
+            >
+              Hapus filter layanan
+            </button>
+          </div>
+        )}
       </section>
 
       {error && (
