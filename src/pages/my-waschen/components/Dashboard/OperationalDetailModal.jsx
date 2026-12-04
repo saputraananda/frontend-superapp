@@ -13,6 +13,8 @@ import { cn, fmtDateTime, fmtDay, fmtIDR, fmtNum } from "./dashboardShared";
  */
 
 export const fmtKg = (v) => `${(Number(v) || 0).toLocaleString("id-ID", { maximumFractionDigits: 2 })} Kg`;
+/** Total Kg dibulatkan (ringkasan, tabel outlet, karyawan) — berat per item tetap desimal. */
+export const fmtKgRound = (v) => `${Math.round(Number(v) || 0).toLocaleString("id-ID")} Kg`;
 
 export const STATUS_TONE = {
   Antrean: "border-slate-200 bg-slate-50 text-slate-700",
@@ -345,7 +347,7 @@ function ItemsBody({ cfg, baseQs, onOpen, setFooter }) {
         placeholder="Cari no nota, customer, atau layanan…"
       >
         <Pill label="Item" value={fmtNum(data.total)} />
-        {(data.total_kg > 0 || cfg.params?.unit === "kg") && <Pill label="Berat" value={fmtKg(data.total_kg)} tone="text-sky-700" />}
+        {(data.total_kg > 0 || cfg.params?.unit === "kg") && <Pill label="Berat" value={fmtKgRound(data.total_kg)} tone="text-sky-700" />}
         {loading && nonKg > 0 && <span className="self-center text-[11px] text-slate-400">Memuat…</span>}
       </Toolbar>
       <div className={cn("min-h-0 flex-1 overflow-y-auto transition-opacity", loading && nonKg > 0 && "opacity-60")}>
@@ -442,7 +444,7 @@ function DetailBody({ cfg, baseQs, onOpen }) {
       pills = (
         <>
           <Pill label="Nota" value={count} />
-          <Pill label="Berat" value={fmtKg(sum("kg"))} tone="text-sky-700" />
+          <Pill label="Berat" value={fmtKgRound(sum("kg"))} tone="text-sky-700" />
           <Pill label="Satuan" value={fmtNum(sum("non_kg_qty"))} />
           <Pill label="Nilai" value={fmtIDR(sum("grand_total"))} />
         </>

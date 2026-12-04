@@ -19,7 +19,7 @@ import { MONTH_OPTIONS, currentCutoffPeriod, cutoffRange, cutoffYearOptions, toD
 import { MultiSelect } from "../HrisOutletRoleFilter";
 import { fmtEmployeeName } from "../../utils/hrisUtils";
 import { Panel, StatCard, cn, fmtDateTime, fmtDay, fmtIDR, fmtNum } from "./dashboardShared";
-import OperationalDetailModal, { ItemList, STATUS_TONE, fmtKg } from "./OperationalDetailModal";
+import OperationalDetailModal, { ItemList, STATUS_TONE, fmtKgRound as fmtKg } from "./OperationalDetailModal";
 
 /**
  * Dashboard Operasional My Waschen — menjawab cepat per outlet & periode:
