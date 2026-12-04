@@ -59,7 +59,7 @@ export default function exportLinenRumahSakit({ items, hospitalName }) {
       a.hospital_linen_name || "-",
       ownerLabel,
       a.unit || "-",
-      a.grammage ? `${a.grammage}g` : "-",
+      a.grammage ? `${Number(a.grammage)}g` : "-",
       washLabel,
       rentLabel,
       String(a.stock_in_ikm ?? 0),

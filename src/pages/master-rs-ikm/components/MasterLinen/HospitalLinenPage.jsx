@@ -289,7 +289,7 @@ export default function HospitalLinenPage({ hospitalId }) {
       hospital_linen_name: item.hospital_linen_name || "",
       ownership_type: item.ownership_type,
       unit_id: Number(item.unit_id) || 2,
-      grammage: item.grammage != null ? String(item.grammage) : "",
+      grammage: item.grammage != null ? String(Number(item.grammage)) : "",
       washing_price_type: item.washing_price_type,
       washing_price: item.washing_price != null && item.washing_price !== 0 ? String(item.washing_price) : "",
       rental_price: item.rental_price != null && item.rental_price !== 0 ? String(item.rental_price) : "",
@@ -667,7 +667,7 @@ export default function HospitalLinenPage({ hospitalId }) {
                       {a.is_commercial ? "Ya" : <span className="text-slate-300">—</span>}
                     </td>
                     <td className="px-2 py-3 text-slate-600 text-xs">{a.unit_name || a.unit}</td>
-                    <td className="px-2 py-3 text-slate-600 text-xs">{a.grammage ? `${a.grammage}g` : <span className="text-slate-300">—</span>}</td>
+                    <td className="px-2 py-3 text-slate-600 text-xs">{a.grammage ? `${Number(a.grammage)}g` : <span className="text-slate-300">—</span>}</td>
                     <td className="px-2 py-3 text-slate-800 font-semibold text-xs whitespace-nowrap">{a.washing_price_type === "KG" ? `${formatRupiah(a.washing_price)}/Kg` : a.washing_price_type === "M2" ? `${formatRupiah(a.washing_price)}/m²` : formatRupiah(a.washing_price)}</td>
                     <td className="px-2 py-3 text-slate-800 font-semibold text-xs whitespace-nowrap">{formatRupiah(a.rental_price)}</td>
                     <td className="px-2 py-3 text-slate-600 font-medium text-center">{a.stock_in_ikm ?? 0}</td>
@@ -789,7 +789,7 @@ export default function HospitalLinenPage({ hospitalId }) {
                     </select>
                   </Field>
                   <Field label="Gramasi (g)">
-                    <input className={inputCls} type="number" step="0.01" min="0" placeholder="150" value={form.grammage} onChange={(e) => setForm({ ...form, grammage: e.target.value })} onWheel={(e) => e.target.blur()} />
+                    <input className={inputCls} type="number" step="any" min="0" placeholder="150" value={form.grammage} onChange={(e) => setForm({ ...form, grammage: e.target.value })} onWheel={(e) => e.target.blur()} />
                   </Field>
                   <Field label="Tipe Harga Cuci">
                     <select className={inputCls} value={form.washing_price_type} onChange={(e) => setForm({ ...form, washing_price_type: e.target.value })}>
