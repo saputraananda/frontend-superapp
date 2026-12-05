@@ -19,7 +19,7 @@ import { MONTH_OPTIONS, currentCutoffPeriod, cutoffRange, cutoffYearOptions, toD
 import { MultiSelect } from "../HrisOutletRoleFilter";
 import { fmtEmployeeName } from "../../utils/hrisUtils";
 import { Panel, StatCard, cn, fmtDateTime, fmtDay, fmtIDR, fmtNum } from "./dashboardShared";
-import OperationalDetailModal, { ItemList, STATUS_TONE, fmtKgRound as fmtKg } from "./OperationalDetailModal";
+import OperationalDetailModal, { ItemList, STATUS_TONE, fmtKgRound as fmtKg, fmtKg as fmtKgExact } from "./OperationalDetailModal";
 import { BACK_STATE, PAGE_KEY, getCached, setCached } from "./opsState";
 import { rememberPage, useRestoreScroll, useSavedPage } from "../../hooks/usePageMemory";
 
@@ -636,7 +636,7 @@ export default function OperationalDashboard() {
                       onClick={() => setModal({
                         kind: "worker",
                         title: `Pekerjaan ${fmtEmployeeName(w.employee_name)}`,
-                        subtitle: `${periodLabel} · ${fmtNum(w.items)} item · ${fmtKg(w.kg)}${serviceFiltered ? " · filter layanan aktif" : ""}`,
+                        subtitle: `${periodLabel} · ${fmtNum(w.items)} item · ${fmtKgExact(w.kg)}${serviceFiltered ? " · filter layanan aktif" : ""}`,
                         employeeId: w.employee_id || null,
                         employeeName: w.employee_name,
                       })}

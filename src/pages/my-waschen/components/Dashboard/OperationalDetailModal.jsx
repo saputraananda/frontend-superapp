@@ -384,7 +384,7 @@ function ItemsBody({ cfg, baseQs, onOpen, setFooter, initialState = {}, onStateC
         placeholder="Cari no nota, customer, atau layanan…"
       >
         <Pill label="Item" value={fmtNum(data.total)} />
-        {(data.total_kg > 0 || cfg.params?.unit === "kg") && <Pill label="Berat" value={fmtKgRound(data.total_kg)} tone="text-sky-700" />}
+        {(data.total_kg > 0 || cfg.params?.unit === "kg") && <Pill label="Berat" value={fmtKg(data.total_kg)} tone="text-sky-700" />}
         {loading && nonKg > 0 && <span className="self-center text-[11px] text-slate-400">Memuat…</span>}
       </Toolbar>
       <div ref={scrollRef} onScroll={onListScroll} className={cn("min-h-0 flex-1 overflow-y-auto transition-opacity", loading && nonKg > 0 && "opacity-60")}>
@@ -489,7 +489,7 @@ function DetailBody({ cfg, baseQs, onOpen, initialState = {}, onStateChange }) {
       pills = (
         <>
           <Pill label="Nota" value={count} />
-          <Pill label="Berat" value={fmtKgRound(sum("kg"))} tone="text-sky-700" />
+          <Pill label="Berat" value={fmtKg(sum("kg"))} tone="text-sky-700" />
           <Pill label="Satuan" value={fmtNum(sum("non_kg_qty"))} />
           <Pill label="Nilai" value={fmtIDR(sum("grand_total"))} />
         </>
@@ -663,7 +663,7 @@ function WorkerBody({ cfg, baseQs, onOpen, initialState = {}, onStateChange }) {
           <>
             <Pill label="Item" value={`${fmtNum(filtered.length)}${truncated ? "+" : ""}`} />
             <Pill label="Nota" value={fmtNum(notaCount)} />
-            <Pill label="Berat" value={fmtKgRound(kg)} tone="text-sky-700" />
+            <Pill label="Berat" value={fmtKg(kg)} tone="text-sky-700" />
             <Pill label="Satuan" value={fmtNum(pcs)} />
             {findings > 0 && <Pill label="Temuan" value={fmtNum(findings)} tone="text-amber-700" />}
           </>

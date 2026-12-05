@@ -1140,10 +1140,12 @@ export default function PettyCash() {
                 </h3>
                 <p className="mt-1 text-xs text-slate-500">
                   {confirmAction === "approve"
-                    ? (editForm.type === "Masuk"
-                      ? "Saldo petty cash outlet akan bertambah."
-                      : editForm.isPettyCash ? "Saldo petty cash outlet akan berkurang." : "Dibayar dari Central Cash, saldo petty cash tidak berubah.")
-                    : "Frontliner akan melihat alasan penolakan ini."}
+                    ? (editForm.type === "Masuk" || editForm.isPettyCash
+                      ? "Nominal ini sudah tercatat di saldo kas laci sejak diajukan; menyetujui hanya mengonfirmasi."
+                      : "Dibayar dari Central Cash, saldo petty cash tidak berubah.")
+                    : editForm.type === "Masuk" || editForm.isPettyCash
+                      ? `Saldo kas laci outlet kembali (${editForm.type === "Masuk" ? "uang masuk" : "pengeluaran"} dibatalkan). Frontliner akan melihat alasan penolakan ini.`
+                      : "Frontliner akan melihat alasan penolakan ini."}
                 </p>
               </div>
               <div className="mx-5 mt-4 space-y-1.5 rounded-2xl bg-slate-50 px-4 py-3 text-xs">
@@ -1212,9 +1214,9 @@ export default function PettyCash() {
               <p className="text-xs text-slate-500">
                 {deleteTarget.type === "Masuk" ? "Uang Masuk" : "Uang Keluar"} · {deleteTarget.category} · {fmtIDR(deleteTarget.amount)} akan dihapus permanen.
               </p>
-              {deleteTarget.status === "Disetujui" && (
+              {(deleteTarget.status === "Disetujui" || deleteTarget.status === "Pengajuan") && (
                 <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold leading-snug text-amber-800">
-                  Sudah disetujui —{" "}
+                  Sudah tercatat di saldo —{" "}
                   {deleteTarget.type === "Masuk"
                     ? `saldo petty cash outlet BERKURANG ${fmtIDR(deleteTarget.amount)} (uang masuk dibatalkan).`
                     : deleteTarget.isPettyCash === false
