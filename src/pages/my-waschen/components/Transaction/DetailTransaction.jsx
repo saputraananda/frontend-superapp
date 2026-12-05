@@ -516,7 +516,54 @@ function KiloanBagMonitor({ bagHistory = [], kgItems = [] }) {
   );
 }
 
-function ItemCard({ item, index, saving, onStatusChange, open, onToggle, onViewPhoto }) {
+/** Item dikerjakan di outlet lain (Distribusi Drop Point): production_outlet_id terisi. */
+const isDistributed = (item) => Number(item.production_outlet_id) > 0;
+
+/** Keterangan outlet pengerja + siapa & kapan mendistribusikan. */
+function ProductionOutletNote({ item, notaOutletName }) {
+  if (Number(item.is_production) === 0) return null;
+  const distributed = isDistributed(item);
+  return (
+    <div className={cn("rounded-lg border px-2.5 py-2 text-[11px]", distributed ? "border-indigo-200 bg-indigo-50 text-indigo-900" : "border-slate-200 bg-white text-slate-600")}>
+      <p className="flex items-center gap-1.5">
+        <HiOutlineBuildingStorefront className="h-3.5 w-3.5 shrink-0" />
+        <span className="font-bold">Dikerjakan di:</span>
+        {distributed
+          ? `${item.production_outlet_name || "Outlet lain"}${item.production_outlet_code ? ` (${item.production_outlet_code})` : ""}`
+          : `${notaOutletName || "outlet nota"} (outlet nota, tidak didistribusikan)`}
+      </p>
+      {distributed && (
+        <p className="mt-0.5 pl-5 text-indigo-900/80">
+          Didistribusikan dari {notaOutletName || "outlet nota"}
+          {item.production_assigned_by_name ? <> oleh <b>{fmtEmployeeName(item.production_assigned_by_name)}</b></> : " (oleh admin)"}
+          {item.production_assigned_at ? <> pada <b>{fmtDate(item.production_assigned_at)}</b></> : null}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Ringkasan di kepala nota: berapa item dikerjakan di outlet lain. */
+function ProductionOutletSummary({ items = [] }) {
+  const groups = new Map();
+  for (const it of items) {
+    if (!isDistributed(it)) continue;
+    const k = Number(it.production_outlet_id);
+    const g = groups.get(k) || { name: it.production_outlet_name || it.production_outlet_code, count: 0 };
+    g.count += 1;
+    groups.set(k, g);
+  }
+  if (!groups.size) return null;
+  const total = items.filter((it) => Number(it.is_production) !== 0).length;
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-indigo-300/50 bg-indigo-400/25 px-2.5 py-0.5 text-[11px] font-bold text-indigo-50">
+      <HiOutlineBuildingStorefront className="h-3.5 w-3.5" />
+      Dikerjakan di {[...groups.values()].map((g) => `${g.name} (${g.count}/${total} item)`).join(" · ")}
+    </span>
+  );
+}
+
+function ItemCard({ item, index, saving, onStatusChange, open, onToggle, onViewPhoto, notaOutletName }) {
   // Foto kondisi item (bisa >1) diunggah frontliner lewat POS → dilayani pos.mywaschen.com; fallback foto tunggal lama
   const photos = (Array.isArray(item.photos) && item.photos.length ? item.photos : item.photo_url ? [{ photo_url: item.photo_url }] : [])
     .map((p) => waschenPosUploadUrl(p.photo_url))
@@ -563,6 +610,11 @@ function ItemCard({ item, index, saving, onStatusChange, open, onToggle, onViewP
               {Number(item.is_go_green) === 1 && (
                 <Chip className="border-emerald-200 bg-emerald-50 text-emerald-700" title="Kemasan Go-Green Waschen">
                   Go-Green{Number(item.go_green_discount) > 0 ? ` −${fmtIDR(item.go_green_discount)}` : ""}
+                </Chip>
+              )}
+              {isDistributed(item) && (
+                <Chip className="border-indigo-200 bg-indigo-50 text-indigo-800" title={`Dikerjakan di ${item.production_outlet_name || "outlet lain"}`}>
+                  Dikerjakan di {item.production_outlet_code || item.production_outlet_name}
                 </Chip>
               )}
               {Number(item.has_finding) === 1 && <Chip className="border-amber-200 bg-amber-50 text-amber-800">Temuan</Chip>}
@@ -668,6 +720,8 @@ function ItemCard({ item, index, saving, onStatusChange, open, onToggle, onViewP
               )}
             </div>
           </div>
+
+          <ProductionOutletNote item={item} notaOutletName={notaOutletName} />
 
           <KiloanBagMonitor bagHistory={item.bag_history} kgItems={item.kg_items} />
 
@@ -864,6 +918,7 @@ export default function DetailTransaction() {
                 {fmtDate(order.orderDate)}
               </span>
               <PaymentTone status={order.paymentStatus} onDark />
+              <ProductionOutletSummary items={items} />
               {pricing.isExpress && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/50 bg-amber-400/25 px-2.5 py-0.5 text-[11px] font-bold text-amber-100">
                   <HiOutlineBolt className="h-3.5 w-3.5" />
@@ -978,6 +1033,7 @@ export default function DetailTransaction() {
                       open={openIds.has(item.id)}
                       onToggle={() => toggleItem(item.id)}
                       onViewPhoto={setPhotoViewer}
+                      notaOutletName={order?.branch || order?.outletName}
                     />
                   ))}
                 </ul>
