@@ -20,6 +20,8 @@ import { MultiSelect } from "../HrisOutletRoleFilter";
 import { fmtEmployeeName } from "../../utils/hrisUtils";
 import { Panel, StatCard, cn, fmtDateTime, fmtDay, fmtIDR, fmtNum } from "./dashboardShared";
 import OperationalDetailModal, { ItemList, STATUS_TONE, fmtKgRound as fmtKg } from "./OperationalDetailModal";
+import { BACK_STATE, PAGE_KEY, getCached, setCached } from "./opsState";
+import { rememberPage, useRestoreScroll, useSavedPage } from "../../hooks/usePageMemory";
 
 /**
  * Dashboard Operasional My Waschen — menjawab cepat per outlet & periode:
@@ -62,14 +64,14 @@ const FIELD = "block w-full rounded-xl border border-slate-200 bg-white px-3 py-
 const LABEL = "text-[10px] font-bold uppercase tracking-wider text-slate-400";
 
 /** Filter tanggal: Cutoff bulanan · Hari ini · 1 tanggal · Rentang tanggal. */
-function useDateFilter() {
+function useDateFilter(init = {}) {
   const today = toDateInput(new Date());
   const cur = currentCutoffPeriod();
-  const [mode, setMode] = useState("cutoff");
-  const [year, setYear] = useState(cur.year);
-  const [month, setMonth] = useState(cur.month);
-  const [single, setSingle] = useState(today);
-  const [range, setRange] = useState({ from: today, to: today });
+  const [mode, setMode] = useState(init.mode || "cutoff");
+  const [year, setYear] = useState(init.year || cur.year);
+  const [month, setMonth] = useState(init.month || cur.month);
+  const [single, setSingle] = useState(init.single || today);
+  const [range, setRange] = useState(init.range || { from: today, to: today });
 
   let dateFrom;
   let dateTo;
@@ -143,21 +145,23 @@ function DateFilter({ f }) {
 
 export default function OperationalDashboard() {
   const navigate = useNavigate();
-  const dateFilter = useDateFilter();
+  // Kembali dari Detail Transaksi (back) → filter, modal & scroll dipulihkan; dari menu → mulai bersih
+  const saved = useSavedPage(PAGE_KEY);
+  const dateFilter = useDateFilter(saved.date);
   const { dateFrom, dateTo } = dateFilter;
   const [outlets, setOutlets] = useState([]);
-  const [outletIds, setOutletIds] = useState([]);
+  const [outletIds, setOutletIds] = useState(saved.outletIds || []);
   const outletOptions = useMemo(
     () => outlets.map((o) => ({ value: String(o.id), label: `${o.outlet_code} — ${o.full_name || o.name}` })),
     [outlets],
   );
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState(() => getCached(`/waschen/dashboard/operational?${buildQs(saved.outletIds || [], saved.serviceIds || [], dateFilter.dateFrom, dateFilter.dateTo)}`) || null);
+  const [loading, setLoading] = useState(!data);
   const [error, setError] = useState("");
 
   // Filter layanan (Master Layanan)
   const [services, setServices] = useState([]);
-  const [serviceIds, setServiceIds] = useState([]);
+  const [serviceIds, setServiceIds] = useState(saved.serviceIds || []);
   const serviceOptions = useMemo(
     () => services.map((sv) => ({ value: String(sv.id), label: sv.name, hint: sv.category_name || "" })),
     [services],
@@ -169,23 +173,26 @@ export default function OperationalDashboard() {
     api("/waschen/services?isActive=1&sortBy=name&sortDir=asc").then((res) => setServices(res.data || [])).catch(() => {});
   }, []);
 
-  const baseQs = useCallback(() => {
-    const qs = new URLSearchParams();
-    if (outletIds.length) qs.set("outletId", outletIds.join(","));
-    if (serviceIds.length) qs.set("serviceId", serviceIds.join(","));
-    if (dateFrom) qs.set("dateFrom", dateFrom);
-    if (dateTo) qs.set("dateTo", dateTo);
-    return qs;
-  }, [outletIds, serviceIds, dateFrom, dateTo]);
+  const baseQs = useCallback(
+    () => buildQs(outletIds, serviceIds, dateFrom, dateTo),
+    [outletIds, serviceIds, dateFrom, dateTo],
+  );
 
   const load = useCallback(async (silent = false) => {
+    const url = `/waschen/dashboard/operational?${baseQs()}`;
+    const cached = getCached(url);
+    if (cached) {
+      setData(cached);
+      silent = true; // sudah ada tampilan, perbarui diam-diam
+    }
     if (!silent) {
       setLoading(true);
       setError("");
     }
     try {
-      const res = await api(`/waschen/dashboard/operational?${baseQs()}`);
+      const res = await api(url);
       setData(res.data || null);
+      if (res.data) setCached(url, res.data);
     } catch (err) {
       if (!silent) {
         setError(err.message || "Gagal memuat dashboard operasional");
@@ -207,12 +214,13 @@ export default function OperationalDashboard() {
 
   /* ── Lacak nota / item ─────────────────────────────── */
   const itemsRef = useRef(null);
-  const [tab, setTab] = useState("all");
-  const [status, setStatus] = useState("");
-  const [backlog, setBacklog] = useState(false);
-  const [search, setSearch] = useState("");
-  const [debounced, setDebounced] = useState("");
-  const [page, setPage] = useState(1);
+  const sl = saved.lacak || {};
+  const [tab, setTab] = useState(sl.tab || "all");
+  const [status, setStatus] = useState(sl.status || "");
+  const [backlog, setBacklog] = useState(Boolean(sl.backlog));
+  const [search, setSearch] = useState(sl.search || "");
+  const [debounced, setDebounced] = useState((sl.search || "").trim());
+  const [page, setPage] = useState(sl.page || 1);
   const [items, setItems] = useState({ items: [], total: 0, total_kg: 0, pageSize: 25 });
   const [itemsLoading, setItemsLoading] = useState(false);
 
@@ -220,11 +228,15 @@ export default function OperationalDashboard() {
     const t = window.setTimeout(() => setDebounced(search.trim()), 400);
     return () => window.clearTimeout(t);
   }, [search]);
-  useEffect(() => setPage(1), [tab, status, backlog, debounced, outletIds, serviceIds, dateFrom, dateTo]);
+  // Reset ke hal 1 saat filter berubah (bukan saat pertama tampil, agar halaman yang dipulihkan tidak hilang)
+  const firstPageReset = useRef(true);
+  useEffect(() => {
+    if (firstPageReset.current) { firstPageReset.current = false; return; }
+    setPage(1);
+  }, [tab, status, backlog, debounced, outletIds, serviceIds, dateFrom, dateTo]);
 
   useEffect(() => {
     let cancel = false;
-    setItemsLoading(true);
     const qs = baseQs();
     if (tab !== "all") qs.set("group", tab);
     if (status) qs.set("status", status);
@@ -232,21 +244,60 @@ export default function OperationalDashboard() {
     if (debounced) qs.set("search", debounced);
     qs.set("page", String(page));
     qs.set("pageSize", "25");
-    api(`/waschen/dashboard/operational/items?${qs}`)
-      .then((res) => { if (!cancel) setItems(res.data || { items: [], total: 0 }); })
+    const url = `/waschen/dashboard/operational/items?${qs}`;
+    const cached = getCached(url);
+    if (cached) setItems(cached);
+    else setItemsLoading(true);
+    api(url)
+      .then((res) => { if (!cancel) { setItems(res.data || { items: [], total: 0 }); if (res.data) setCached(url, res.data); } })
       .catch(() => { if (!cancel) setItems({ items: [], total: 0, total_kg: 0, pageSize: 25 }); })
       .finally(() => { if (!cancel) setItemsLoading(false); });
     return () => { cancel = true; };
   }, [baseQs, tab, status, backlog, debounced, page]);
 
 
-  const [modal, setModal] = useState(null);
+  const [modal, setModalRaw] = useState(saved.modal || null);
+  // State di dalam modal (tab, cari, halaman, scroll) — dilaporkan modal, ikut disimpan saat buka detail
+  const modalStateRef = useRef(saved.modal ? saved.modalState || {} : {});
+  const setModal = useCallback((cfg) => {
+    modalStateRef.current = {};
+    setModalRaw(cfg);
+  }, []);
   const modalQs = useMemo(() => baseQs().toString(), [baseQs]);
   const ITEM_STATUS_TABS = [
     { key: "proses", label: "Dalam Proses", params: { group: "proses" } },
     { key: "terlambat", label: "Terlambat", params: { group: "terlambat" } },
     { key: "hold", label: "Ditahan", params: { group: "hold" } },
   ];
+
+  // Cari nama karyawan (panel Siapa yang Mengerjakan) — mengikuti filter outlet, layanan & tanggal
+  const [workerSearch, setWorkerSearch] = useState(saved.workerSearch || "");
+
+  /** Buka Detail Transaksi; simpan seluruh tampilan agar tombol Kembali memulihkannya. */
+  const openTransaction = (orderNo) => {
+    if (!orderNo) return;
+    rememberPage(PAGE_KEY, {
+      date: { mode: dateFilter.mode, year: dateFilter.year, month: dateFilter.month, single: dateFilter.single, range: dateFilter.range },
+      outletIds,
+      serviceIds,
+      lacak: { tab, status, backlog, search, page },
+      workerSearch,
+      modal,
+      modalState: modal ? modalStateRef.current : null,
+    });
+    navigate(`/my-waschen/transactions/${encodeURIComponent(orderNo)}`, { state: BACK_STATE });
+  };
+  useRestoreScroll(saved.scroll, Boolean(data) && !itemsLoading, data);
+  const shownWorkers = useMemo(() => {
+    const q = workerSearch.trim().toLowerCase();
+    const list = data?.workers || [];
+    if (!q) return list;
+    return list.filter((w) => [w.employee_name, fmtEmployeeName(w.employee_name)].some((v) => String(v || "").toLowerCase().includes(q)));
+  }, [data, workerSearch]);
+  const shownWorkerTotals = useMemo(
+    () => shownWorkers.reduce((a, w) => ({ items: a.items + (Number(w.items) || 0), kg: a.kg + (Number(w.kg) || 0) }), { items: 0, kg: 0 }),
+    [shownWorkers],
+  );
 
   const s = data?.summary || {};
   const days = (data?.daily || []).length || 1;
@@ -541,6 +592,32 @@ export default function OperationalDashboard() {
                 </div>
               ))}
             </div>
+            <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative min-w-0 flex-1">
+                <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={workerSearch}
+                  onChange={(e) => setWorkerSearch(e.target.value)}
+                  placeholder="Cari nama karyawan…"
+                  className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-9 text-sm outline-none focus:border-[#5f1340]/40 focus:ring-2 focus:ring-[#5f1340]/10"
+                />
+                {workerSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setWorkerSearch("")}
+                    className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100"
+                    aria-label="Hapus pencarian"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+              <p className="shrink-0 text-[11px] text-slate-400">
+                {workerSearch
+                  ? `${fmtNum(shownWorkers.length)} dari ${fmtNum((data.workers || []).length)} orang · ${fmtNum(shownWorkerTotals.items)} item · ${fmtKg(shownWorkerTotals.kg)}`
+                  : "Klik nama untuk lihat rincian pekerjaannya"}
+              </p>
+            </div>
             <div className="max-h-[28rem] overflow-auto">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-white">
@@ -553,8 +630,18 @@ export default function OperationalDashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {(data.workers || []).map((w) => (
-                    <tr key={`${w.employee_id}-${w.employee_name}`} className="align-top">
+                  {shownWorkers.map((w) => (
+                    <tr
+                      key={`${w.employee_id}-${w.employee_name}`}
+                      onClick={() => setModal({
+                        kind: "worker",
+                        title: `Pekerjaan ${fmtEmployeeName(w.employee_name)}`,
+                        subtitle: `${periodLabel} · ${fmtNum(w.items)} item · ${fmtKg(w.kg)}${serviceFiltered ? " · filter layanan aktif" : ""}`,
+                        employeeId: w.employee_id || null,
+                        employeeName: w.employee_name,
+                      })}
+                      className="cursor-pointer align-top hover:bg-slate-50"
+                    >
                       <td className="py-2 pr-3">
                         <p className="font-semibold text-slate-800">{fmtEmployeeName(w.employee_name)}</p>
                         {w.findings > 0 && <p className="text-[11px] text-amber-700">{fmtNum(w.findings)} temuan QC</p>}
@@ -573,8 +660,12 @@ export default function OperationalDashboard() {
                       <td className="hidden py-2 text-right text-[11px] text-slate-400 sm:table-cell">{fmtDateTime(w.last_at)}</td>
                     </tr>
                   ))}
-                  {!(data.workers || []).length && (
-                    <tr><td colSpan={5} className="py-8 text-center text-xs text-slate-400">Belum ada pengerjaan di periode ini</td></tr>
+                  {!shownWorkers.length && (
+                    <tr>
+                      <td colSpan={5} className="py-8 text-center text-xs text-slate-400">
+                        {workerSearch ? `Tidak ada karyawan "${workerSearch}" yang mengerjakan di periode & filter ini` : "Belum ada pengerjaan di periode ini"}
+                      </td>
+                    </tr>
                   )}
                 </tbody>
               </table>
@@ -639,7 +730,7 @@ export default function OperationalDashboard() {
             <ItemList
               items={items.items || []}
               loading={itemsLoading}
-              onOpen={(no) => navigate(`/my-waschen/transactions/${encodeURIComponent(no)}`)}
+              onOpen={openTransaction}
             />
           </div>
 
@@ -653,10 +744,27 @@ export default function OperationalDashboard() {
         </Panel>
       </div>
       {modal && (
-        <OperationalDetailModal cfg={modal} baseQs={modalQs} periodLabel={periodLabel} onClose={() => setModal(null)} />
+        <OperationalDetailModal
+          cfg={modal}
+          baseQs={modalQs}
+          periodLabel={periodLabel}
+          onClose={() => setModal(null)}
+          onOpen={openTransaction}
+          initialState={modalStateRef.current}
+          onStateChange={(st) => { modalStateRef.current = st; }}
+        />
       )}
     </div>
   );
+}
+
+function buildQs(outletIds, serviceIds, dateFrom, dateTo) {
+  const qs = new URLSearchParams();
+  if (outletIds.length) qs.set("outletId", outletIds.join(","));
+  if (serviceIds.length) qs.set("serviceId", serviceIds.join(","));
+  if (dateFrom) qs.set("dateFrom", dateFrom);
+  if (dateTo) qs.set("dateTo", dateTo);
+  return qs;
 }
 
 function MiniStat({ label, value, warn = false, className = "" }) {

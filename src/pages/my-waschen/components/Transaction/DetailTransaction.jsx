@@ -821,7 +821,7 @@ export default function DetailTransaction() {
         className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 transition-colors hover:text-[#5f1340]"
       >
         <HiOutlineArrowLeft className="h-4 w-4" />
-        Kembali ke Riwayat
+        {location.state?.backLabel || "Kembali ke Riwayat"}
       </button>
 
       {/* ── Hero ── */}

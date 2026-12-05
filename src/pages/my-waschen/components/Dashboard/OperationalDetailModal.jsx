@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HiOutlineChevronLeft, HiOutlineChevronRight, HiOutlineMagnifyingGlass, HiOutlineXMark } from "react-icons/hi2";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../../../lib/api";
+import { getCached, setCached } from "./opsState";
 import { fmtEmployeeName } from "../../utils/hrisUtils";
 import { cn, fmtDateTime, fmtDay, fmtIDR, fmtNum } from "./dashboardShared";
 
@@ -294,35 +295,71 @@ function Pager({ page, totalPages, setPage, total, pageSize }) {
   );
 }
 
+/* ───────────── Ingatan modal (kembali dari Detail Transaksi) ───────────── */
+
+/**
+ * Laporkan state modal (tab, cari, halaman, scroll) ke dashboard agar ikut disimpan saat membuka
+ * Detail Transaksi, lalu pulihkan scroll daftar saat modal tampil lagi.
+ */
+function useModalMemory(initialState, onStateChange, values, ready) {
+  const scrollRef = useRef(null);
+  const key = JSON.stringify(values);
+  const report = useCallback(() => {
+    onStateChange?.({ ...JSON.parse(key), scroll: scrollRef.current?.scrollTop || 0 });
+  }, [onStateChange, key]);
+  useEffect(() => { report(); }, [report]);
+  const pending = useRef(Number(initialState?.scroll) || 0);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!ready || !pending.current || !el) return;
+    el.scrollTop = pending.current;
+    pending.current = 0;
+  }, [ready]);
+  return { scrollRef, onScroll: report };
+}
+
+/** Lewati efek pada render pertama (agar halaman/tab yang dipulihkan tidak di-reset). */
+function useSkipFirst(fn, deps) {
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    fn();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+}
+
 /* ───────────── Item modal ───────────── */
 
 const PAGE_SIZE = 50;
 
-function ItemsBody({ cfg, baseQs, onOpen, setFooter }) {
-  const [tab, setTab] = useState(cfg.tabs?.[0]?.key || null);
-  const [search, setSearch] = useState("");
-  const [debounced, setDebounced] = useState("");
-  const [page, setPage] = useState(1);
+function ItemsBody({ cfg, baseQs, onOpen, setFooter, initialState = {}, onStateChange }) {
+  const [tab, setTab] = useState(initialState.tab || cfg.tabs?.[0]?.key || null);
+  const [search, setSearch] = useState(initialState.search || "");
+  const [debounced, setDebounced] = useState((initialState.search || "").trim());
+  const [page, setPage] = useState(initialState.page || 1);
   const [data, setData] = useState({ items: [], total: 0, total_kg: 0 });
   const [loading, setLoading] = useState(true);
+  const { scrollRef, onScroll: onListScroll } = useModalMemory(initialState, onStateChange, { tab, search, page }, !loading);
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebounced(search.trim()), 400);
     return () => window.clearTimeout(t);
   }, [search]);
-  useEffect(() => setPage(1), [tab, debounced]);
+  useSkipFirst(() => setPage(1), [tab, debounced]);
 
   useEffect(() => {
     let cancel = false;
-    setLoading(true);
     const qs = new URLSearchParams(baseQs);
     const params = { ...cfg.params, ...(cfg.tabs?.find((t) => t.key === tab)?.params || {}) };
     Object.entries(params).forEach(([k, v]) => v && qs.set(k, v));
     if (debounced) qs.set("search", debounced);
     qs.set("page", String(page));
     qs.set("pageSize", String(PAGE_SIZE));
-    api(`/waschen/dashboard/operational/items?${qs}`)
-      .then((res) => { if (!cancel) setData(res.data || { items: [], total: 0 }); })
+    const url = `/waschen/dashboard/operational/items?${qs}`;
+    const cached = getCached(url);
+    if (cached) { setData(cached); setLoading(false); } else setLoading(true);
+    api(url)
+      .then((res) => { if (!cancel) { setData(res.data || { items: [], total: 0 }); if (res.data) setCached(url, res.data); } })
       .catch(() => { if (!cancel) setData({ items: [], total: 0, total_kg: 0 }); })
       .finally(() => { if (!cancel) setLoading(false); });
     return () => { cancel = true; };
@@ -350,7 +387,7 @@ function ItemsBody({ cfg, baseQs, onOpen, setFooter }) {
         {(data.total_kg > 0 || cfg.params?.unit === "kg") && <Pill label="Berat" value={fmtKgRound(data.total_kg)} tone="text-sky-700" />}
         {loading && nonKg > 0 && <span className="self-center text-[11px] text-slate-400">Memuat…</span>}
       </Toolbar>
-      <div className={cn("min-h-0 flex-1 overflow-y-auto transition-opacity", loading && nonKg > 0 && "opacity-60")}>
+      <div ref={scrollRef} onScroll={onListScroll} className={cn("min-h-0 flex-1 overflow-y-auto transition-opacity", loading && nonKg > 0 && "opacity-60")}>
         <ItemList items={data.items || []} loading={loading} onOpen={onOpen} />
       </div>
     </>
@@ -395,22 +432,30 @@ function Row({ onClick, title, badges, meta, note, right, rightSub }) {
   );
 }
 
-function DetailBody({ cfg, baseQs, onOpen }) {
+function DetailBody({ cfg, baseQs, onOpen, initialState = {}, onStateChange }) {
   const [rows, setRows] = useState([]);
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
-  const [sub, setSub] = useState("all");
+  const [search, setSearch] = useState(initialState.search || "");
+  const [sub, setSub] = useState(initialState.sub || "all");
+  const { scrollRef, onScroll: onListScroll } = useModalMemory(initialState, onStateChange, { search, sub }, !loading);
 
   useEffect(() => {
     let cancel = false;
-    setLoading(true);
     setError("");
     const qs = new URLSearchParams(baseQs);
     qs.set("type", cfg.type);
-    api(`/waschen/dashboard/operational/detail?${qs}`)
-      .then((res) => { if (!cancel) { setRows(res.data?.rows || []); setTruncated(Boolean(res.data?.truncated)); } })
+    const url = `/waschen/dashboard/operational/detail?${qs}`;
+    const cached = getCached(url);
+    if (cached) { setRows(cached.rows || []); setTruncated(Boolean(cached.truncated)); setLoading(false); } else setLoading(true);
+    api(url)
+      .then((res) => {
+        if (cancel) return;
+        setRows(res.data?.rows || []);
+        setTruncated(Boolean(res.data?.truncated));
+        if (res.data) setCached(url, res.data);
+      })
       .catch((err) => { if (!cancel) { setRows([]); setError(err.message || "Gagal memuat rincian"); } })
       .finally(() => { if (!cancel) setLoading(false); });
     return () => { cancel = true; };
@@ -544,7 +589,7 @@ function DetailBody({ cfg, baseQs, onOpen }) {
       <Toolbar tabs={SUB_TABS[cfg.type]} tab={sub} onTab={setSub} search={search} onSearch={setSearch} placeholder="Cari…">
         {pills}
       </Toolbar>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scrollRef} onScroll={onListScroll} className="min-h-0 flex-1 overflow-y-auto">
         {error && <p className="m-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p>}
         {loading ? <ListSkeleton /> : filtered.length ? (
           <div className="divide-y divide-slate-100">{filtered.map(renderRow)}</div>
@@ -557,16 +602,120 @@ function DetailBody({ cfg, baseQs, onOpen }) {
   );
 }
 
-export default function OperationalDetailModal({ cfg, baseQs, periodLabel, onClose }) {
+/* ───────────── Pekerjaan satu karyawan ───────────── */
+
+const STAGE_KEYS = ["frontliner", "washing", "ironing", "packing", "delivery", "handover"];
+
+function WorkerBody({ cfg, baseQs, onOpen, initialState = {}, onStateChange }) {
+  const [rows, setRows] = useState([]);
+  const [truncated, setTruncated] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState(initialState.search || "");
+  const [stage, setStage] = useState(initialState.stage || "all");
+  const { scrollRef, onScroll: onListScroll } = useModalMemory(initialState, onStateChange, { search, stage }, !loading);
+
+  useEffect(() => {
+    let cancel = false;
+    setError("");
+    const qs = new URLSearchParams(baseQs);
+    if (cfg.employeeId) qs.set("employeeId", String(cfg.employeeId));
+    else qs.set("employeeName", cfg.employeeName || "");
+    const url = `/waschen/dashboard/operational/worker?${qs}`;
+    const cached = getCached(url);
+    if (cached) { setRows(cached.items || []); setTruncated(Boolean(cached.truncated)); setLoading(false); } else setLoading(true);
+    api(url)
+      .then((res) => {
+        if (cancel) return;
+        setRows(res.data?.items || []);
+        setTruncated(Boolean(res.data?.truncated));
+        if (res.data) setCached(url, res.data);
+      })
+      .catch((err) => { if (!cancel) { setRows([]); setError(err.message || "Gagal memuat pekerjaan"); } })
+      .finally(() => { if (!cancel) setLoading(false); });
+    return () => { cancel = true; };
+  }, [cfg, baseQs]);
+
+  const stageTabs = useMemo(() => {
+    const present = STAGE_KEYS.filter((k) => rows.some((r) => r.stage === k));
+    const label = (k) => rows.find((r) => r.stage === k)?.stage_label || k;
+    return [["all", "Semua"], ...present.map((k) => [k, `${label(k)} (${fmtNum(rows.filter((r) => r.stage === k).length)})`])];
+  }, [rows]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (stage !== "all" && r.stage !== stage) return false;
+      if (!q) return true;
+      return [r.order_no, r.customer_name, r.service_name, r.outlet_code].some((v) => String(v || "").toLowerCase().includes(q));
+    });
+  }, [rows, search, stage]);
+
+  const kg = filtered.reduce((a, r) => a + (r.is_kg ? Number(r.qty) || 0 : 0), 0);
+  const pcs = filtered.reduce((a, r) => a + (r.is_kg ? 0 : Number(r.qty) || 0), 0);
+  const notaCount = new Set(filtered.map((r) => r.order_no)).size;
+  const findings = filtered.filter((r) => r.qc_status === "temuan").length;
+
+  return (
+    <>
+      <Toolbar tabs={stageTabs} tab={stage} onTab={setStage} search={search} onSearch={setSearch} placeholder="Cari no nota, customer, atau layanan…">
+        {!loading && (
+          <>
+            <Pill label="Item" value={`${fmtNum(filtered.length)}${truncated ? "+" : ""}`} />
+            <Pill label="Nota" value={fmtNum(notaCount)} />
+            <Pill label="Berat" value={fmtKgRound(kg)} tone="text-sky-700" />
+            <Pill label="Satuan" value={fmtNum(pcs)} />
+            {findings > 0 && <Pill label="Temuan" value={fmtNum(findings)} tone="text-amber-700" />}
+          </>
+        )}
+      </Toolbar>
+      <div ref={scrollRef} onScroll={onListScroll} className="min-h-0 flex-1 overflow-y-auto">
+        {error && <p className="m-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p>}
+        {loading ? <ListSkeleton /> : filtered.length ? (
+          <div className="divide-y divide-slate-100">
+            {filtered.map((r) => (
+              <Row
+                key={r.id}
+                onClick={() => onOpen(r.order_no)}
+                title={r.order_no}
+                badges={<>
+                  <Tag tone="border-[#5f1340]/20 bg-[#5f1340]/5 text-[#5f1340]">{r.stage_label}</Tag>
+                  {r.is_express && <Tag tone={TAG_RED}>Express</Tag>}
+                  {r.qc_status === "temuan" && <Tag tone={TAG_AMBER}>Temuan</Tag>}
+                </>}
+                note={r.service_name}
+                meta={`${r.customer_name || "-"} · ${r.outlet_code} · ${fmtDateTime(r.completed_at)}`}
+                right={
+                  <p className={cn("text-sm font-bold tabular-nums", r.is_kg ? "text-sky-700" : "text-slate-800")}>
+                    {(Number(r.qty) || 0).toLocaleString("id-ID")} {r.unit}
+                  </p>
+                }
+                rightSub={<StatusChip status={r.status} />}
+              />
+            ))}
+          </div>
+        ) : <EmptyState text="Tidak ada pekerjaan di periode & filter ini" />}
+        {truncated && !loading && (
+          <p className="border-t border-slate-100 px-4 py-3 text-center text-[11px] text-slate-400">Menampilkan 2.000 pekerjaan terbaru · persempit tanggal untuk melihat semua</p>
+        )}
+      </div>
+    </>
+  );
+}
+
+export default function OperationalDetailModal({ cfg, baseQs, periodLabel, onClose, onOpen: onOpenProp, initialState, onStateChange }) {
   const navigate = useNavigate();
   const [footer, setFooter] = useState(null);
   if (!cfg) return null;
-  const onOpen = (orderNo) => orderNo && navigate(`/my-waschen/transactions/${encodeURIComponent(orderNo)}`);
+  const onOpen = onOpenProp || ((orderNo) => orderNo && navigate(`/my-waschen/transactions/${encodeURIComponent(orderNo)}`));
+  const mem = { initialState: initialState || {}, onStateChange };
+  let body;
+  if (cfg.kind === "items") body = <ItemsBody cfg={cfg} baseQs={baseQs} onOpen={onOpen} setFooter={setFooter} {...mem} />;
+  else if (cfg.kind === "worker") body = <WorkerBody cfg={cfg} baseQs={baseQs} onOpen={onOpen} {...mem} />;
+  else body = <DetailBody cfg={cfg} baseQs={baseQs} onOpen={onOpen} {...mem} />;
   return (
     <ModalShell title={cfg.title} subtitle={cfg.subtitle || periodLabel} onClose={onClose} footer={cfg.kind === "items" ? footer : null}>
-      {cfg.kind === "items"
-        ? <ItemsBody cfg={cfg} baseQs={baseQs} onOpen={onOpen} setFooter={setFooter} />
-        : <DetailBody cfg={cfg} baseQs={baseQs} onOpen={onOpen} />}
+      {body}
     </ModalShell>
   );
 }
