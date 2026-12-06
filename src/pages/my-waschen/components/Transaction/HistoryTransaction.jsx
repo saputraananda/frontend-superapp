@@ -214,6 +214,16 @@ function TransactionMobileCard({ row, printingId, onOpen, onPay, onPrint, onDele
   );
 }
 
+/** Tahap tr_item_progress → kolom sheet Detail Download Excel (urut alur pengerjaan). */
+const DETAIL_STAGES = [
+  ["frontliner", "Frontliner"],
+  ["washing", "Cuci"],
+  ["ironing", "Setrika"],
+  ["packing", "Packing"],
+  ["delivery", "Delivery"],
+  ["handover", "Serah Terima"],
+];
+
 export default function HistoryTransaction({
   outlets = [],
   workStatuses = [],
@@ -343,6 +353,32 @@ export default function HistoryTransaction({
         ? (outlets.find((o) => String(o.id) === String(outletId))?.full_name || outlets.find((o) => String(o.id) === String(outletId))?.name || outletId)
         : allOutletsLabel;
       const remaining = (r) => Math.max(0, (Number(r.grandTotal) || 0) - (Number(r.paidAmount) || 0));
+
+      // Sheet Detail: satu baris per item + petugas & waktu tiap tahap
+      const items = [];
+      for (let i = 0; i < all.length; i += 500) {
+        const res = await api("/waschen/transactions/export-detail", {
+          method: "POST",
+          body: JSON.stringify({ ids: all.slice(i, i + 500).map((r) => r.id) }),
+        });
+        items.push(...(res.data || []));
+      }
+      const txnById = new Map(all.map((r) => [r.id, r]));
+      const detailRows = items.map((it) => ({ ...it, txn: txnById.get(it.transactionId) || {} }));
+      const stageCols = DETAIL_STAGES.flatMap(([stage, label]) => [
+        {
+          header: `${label} - Petugas`,
+          value: (r) => {
+            const s = r.stages?.[stage];
+            if (!s) return null;
+            const name = s.skipped ? `Dilewati${s.employee_name ? ` (${s.employee_name})` : ""}` : s.employee_name || "—";
+            return s.count > 1 ? `${name} · ${s.count}x` : name;
+          },
+          width: 20,
+        },
+        { header: `${label} - Waktu`, value: (r) => r.stages?.[stage]?.completed_at, type: "datetime", width: 17 },
+      ]);
+
       await exportTableExcel({
         title: title || "Riwayat Transaksi",
         sheetName: "Transaksi",
@@ -357,6 +393,7 @@ export default function HistoryTransaction({
         columns: [
           { header: "Tanggal Order", key: "orderDate", type: "datetime", width: 18 },
           { header: "No. Nota", key: "orderNo", width: 22 },
+          { header: "Estimasi Selesai", key: "estimatedFinishedAt", type: "datetime", width: 18 },
           { header: "Outlet", value: (r) => r.branch || r.outletName, width: 26 },
           { header: "Customer", key: "customerName", width: 24 },
           { header: "No. HP", key: "customerPhone", width: 16 },
@@ -377,6 +414,32 @@ export default function HistoryTransaction({
           paidAmount: all.reduce((a, r) => a + (Number(r.paidAmount) || 0), 0),
           remaining: all.reduce((a, r) => a + remaining(r), 0),
         },
+        extraSheets: [
+          {
+            title: `${title || "Riwayat Transaksi"} — Detail Item & Progres`,
+            sheetName: "Detail",
+            columns: [
+              { header: "Tanggal Order", value: (r) => r.txn.orderDate, type: "datetime", width: 18 },
+              { header: "No. Nota", value: (r) => r.txn.orderNo, width: 22 },
+              { header: "Outlet", value: (r) => r.txn.branch || r.txn.outletName, width: 24 },
+              { header: "Customer", value: (r) => r.txn.customerName, width: 22 },
+              { header: "Estimasi Selesai", value: (r) => r.txn.estimatedFinishedAt, type: "datetime", width: 18 },
+              { header: "Layanan", key: "serviceName", width: 30 },
+              { header: "Metode", key: "laundryMethod", width: 12 },
+              { header: "Qty", key: "qty", type: "number", width: 8 },
+              { header: "Satuan", key: "unit", width: 9, align: "center" },
+              { header: "Subtotal", key: "subtotal", type: "money", width: 14 },
+              { header: "Status Item", key: "itemWorkStatus", width: 15, align: "center" },
+              { header: "Outlet Produksi", key: "productionOutlet", width: 22 },
+              { header: "Merek / Warna", value: (r) => [r.brand, r.color].filter(Boolean).join(" / "), width: 18 },
+              { header: "Catatan Kondisi", key: "conditionNotes", width: 26, wrap: true },
+              { header: "Temuan", key: "findingNote", width: 26, wrap: true },
+              ...stageCols,
+            ],
+            rows: detailRows,
+            totals: { subtotal: detailRows.reduce((a, r) => a + (Number(r.subtotal) || 0), 0) },
+          },
+        ],
       });
       showToast("success", `${all.length} transaksi diunduh`);
     } catch (err) {
