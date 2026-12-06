@@ -364,6 +364,30 @@ export default function HistoryTransaction({
         items.push(...(res.data || []));
       }
       const txnById = new Map(all.map((r) => [r.id, r]));
+      // Ringkasan distribusi drop point per nota: "Canadian (2 item) oleh Budi, 05/12/2026 09.52"
+      const fmtWib = (v) => {
+        const m = String(v || "").match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+        if (m && !String(v).endsWith("Z")) return `${m[3]}/${m[2]}/${m[1]} ${m[4]}.${m[5]}`;
+        const d = new Date(v);
+        return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+      };
+      const distByTxn = new Map();
+      for (const it of items) {
+        if (!it.productionOutlet) continue;
+        const key = `${it.productionOutlet}|${it.productionAssignedBy || ""}|${it.productionAssignedAt || ""}`;
+        const m = distByTxn.get(it.transactionId) || new Map();
+        const g = m.get(key) || { outlet: it.productionOutlet, by: it.productionAssignedBy, at: it.productionAssignedAt, n: 0 };
+        g.n += 1;
+        m.set(key, g);
+        distByTxn.set(it.transactionId, m);
+      }
+      const distText = (r) => {
+        const m = distByTxn.get(r.id);
+        if (!m) return null;
+        return [...m.values()]
+          .map((g) => `${g.outlet} (${g.n} item)${g.by ? ` oleh ${g.by}` : ""}${g.at ? `, ${fmtWib(g.at)}` : ""}`)
+          .join("; ");
+      };
       const detailRows = items.map((it) => ({ ...it, txn: txnById.get(it.transactionId) || {} }));
       const stageCols = DETAIL_STAGES.flatMap(([stage, label]) => [
         {
@@ -407,6 +431,7 @@ export default function HistoryTransaction({
           { header: "Progres (%)", key: "workStatus", type: "number", width: 11 },
           { header: "Antar", value: (r) => (r.isDelivery ? "Delivery" : "Ambil di outlet"), width: 15 },
           { header: "Express", value: (r) => (r.isExpress ? "Ya" : "Tidak"), width: 9, align: "center" },
+          { header: "Distribusi Drop Point", value: distText, width: 46, wrap: true },
         ],
         rows: all,
         totals: {
@@ -430,7 +455,9 @@ export default function HistoryTransaction({
               { header: "Satuan", key: "unit", width: 9, align: "center" },
               { header: "Subtotal", key: "subtotal", type: "money", width: 14 },
               { header: "Status Item", key: "itemWorkStatus", width: 15, align: "center" },
-              { header: "Outlet Produksi", key: "productionOutlet", width: 22 },
+              { header: "Outlet Produksi (Dibagi ke)", key: "productionOutlet", width: 24 },
+              { header: "Dibagi Oleh", key: "productionAssignedBy", width: 20 },
+              { header: "Waktu Dibagi", key: "productionAssignedAt", type: "datetime", width: 17 },
               { header: "Merek / Warna", value: (r) => [r.brand, r.color].filter(Boolean).join(" / "), width: 18 },
               { header: "Catatan Kondisi", key: "conditionNotes", width: 26, wrap: true },
               { header: "Temuan", key: "findingNote", width: 26, wrap: true },

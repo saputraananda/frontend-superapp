@@ -187,7 +187,7 @@ function EmptyState({ text }) {
 
 /* ───────────── Kerangka modal ───────────── */
 
-function ModalShell({ title, subtitle, onClose, children, footer }) {
+export function ModalShell({ title, subtitle, onClose, children, footer }) {
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", onKey);

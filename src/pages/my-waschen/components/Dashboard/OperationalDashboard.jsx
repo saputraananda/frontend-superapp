@@ -21,6 +21,7 @@ import { fmtEmployeeName } from "../../utils/hrisUtils";
 import { Panel, StatCard, cn, fmtDateTime, fmtDay, fmtIDR, fmtNum } from "./dashboardShared";
 import OperationalDetailModal, { ItemList, STATUS_TONE, fmtKgRound as fmtKg, fmtKg as fmtKgExact } from "./OperationalDetailModal";
 import { BACK_STATE, PAGE_KEY, getCached, setCached } from "./opsState";
+import DropPointPanel from "./DropPointPanel";
 import { rememberPage, useRestoreScroll, useSavedPage } from "../../hooks/usePageMemory";
 
 /**
@@ -534,6 +535,9 @@ export default function OperationalDashboard() {
               ))}
             </div>
           </Panel>
+
+          {/* ── Distribusi Drop Point (hanya bila ada outlet drop point di filter) ── */}
+          <DropPointPanel baseQs={modalQs} periodLabel={periodLabel} onOpen={openTransaction} />
 
           {/* ── Posisi pengerjaan saat ini ── */}
           <Panel title="Posisi Pengerjaan Saat Ini" subtitle="Semua item yang belum diserahkan ke customer · klik untuk lihat daftar item">
