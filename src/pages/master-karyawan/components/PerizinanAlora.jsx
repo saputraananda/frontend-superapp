@@ -14,6 +14,7 @@ import {
 	HiOutlineXMark,
 } from "react-icons/hi2";
 import { api, BASE_URL } from "../../../lib/api";
+import { hoursToHM } from "../utils/formatDuration";
 
 function cn(...classes) {
 	return classes.filter(Boolean).join(" ");
@@ -126,9 +127,9 @@ function formatLeaveTimeRange(row) {
 function formatFundingSummary(row) {
 	if (row.leave_type !== "izin") return "-";
 	const parts = [];
-	if (Number(row.funding_ro_hours) > 0) parts.push(`RO ${row.funding_ro_hours}j`);
-	if (Number(row.funding_overtime_hours) > 0) parts.push(`Lembur ${row.funding_overtime_hours}j`);
-	if (Number(row.funding_unpaid_hours) > 0) parts.push(`Unpaid ${row.funding_unpaid_hours}j`);
+	if (Number(row.funding_ro_hours) > 0) parts.push(`RO ${hoursToHM(row.funding_ro_hours)}`);
+	if (Number(row.funding_overtime_hours) > 0) parts.push(`Lembur ${hoursToHM(row.funding_overtime_hours)}`);
+	if (Number(row.funding_unpaid_hours) > 0) parts.push(`Unpaid ${hoursToHM(row.funding_unpaid_hours)}`);
 	return parts.length ? parts.join(" · ") : "-";
 }
 
@@ -233,9 +234,9 @@ function LeaveDetailModal({ item, onClose }) {
 							<p className="mt-1 text-sm font-semibold text-slate-700">{formatLeaveTimeRange(item)}</p>
 						</div>
 						<div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-							<p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Durasi (jam)</p>
+							<p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Durasi</p>
 							<p className="mt-1 text-sm font-semibold text-slate-700">
-								{item.leave_duration_hours != null ? `${item.leave_duration_hours} jam` : "-"}
+								{item.leave_duration_hours != null ? hoursToHM(item.leave_duration_hours) : "-"}
 							</p>
 						</div>
 					</div>
@@ -318,7 +319,7 @@ function MobileLeaveCard({ row, onDetail }) {
 						<span className="block mt-0.5">Jam: {formatLeaveTimeRange(row)}</span>
 					)}
 					{row.leave_duration_hours != null && (
-						<span className="block">Durasi: {row.leave_duration_hours} jam</span>
+						<span className="block">Durasi: {hoursToHM(row.leave_duration_hours)}</span>
 					)}
 					{row.leave_type === "izin" && formatFundingSummary(row) !== "-" && (
 						<span className="block text-blue-700">{formatFundingSummary(row)}</span>

@@ -16,6 +16,7 @@ import {
 	HiOutlineXMark,
 } from "react-icons/hi2";
 import { api } from "../../../lib/api";
+import { hoursToHM } from "../utils/formatDuration";
 
 function cn(...classes) {
 	return classes.filter(Boolean).join(" ");
@@ -565,7 +566,7 @@ export default function LemburRoAlora() {
 									<td className="px-4 py-3"><TypeBadge type={row.request_type} /></td>
 									<td className="px-4 py-3 text-xs text-slate-600">{formatDateOnly(row.work_date)}</td>
 									<td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">{row.start_time}–{row.end_time}</td>
-									<td className="px-4 py-3 text-xs text-slate-600">{row.duration_hours} jam</td>
+									<td className="px-4 py-3 text-xs text-slate-600">{hoursToHM(row.duration_hours)}</td>
 									<td className="px-4 py-3 text-xs text-slate-600">
 										{row.request_type === "replace_off" ? (COMP_META[row.compensation_type] || "—") : "—"}
 									</td>

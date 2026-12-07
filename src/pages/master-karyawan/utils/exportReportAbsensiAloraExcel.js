@@ -1,5 +1,6 @@
 import XLSXStyle from "xlsx-js-style";
 import { saveAs } from "file-saver";
+import { hoursToHM, minutesToHM } from "./formatDuration";
 
 const C = {
 	headerBg: "1E3A5F",
@@ -107,11 +108,11 @@ function lateLabel(row) {
 	if (row.is_late_waived) {
 		const hours = row.late_compensation_hours || (row.late_minutes ? Math.round((Number(row.late_minutes) / 60) * 100) / 100 : 0);
 		const typeLabel = row.late_compensation_type === "replace_off" ? "RO" : "Lembur";
-		return `Ditutup (${hours}j ${typeLabel})`;
+		return `Ditutup (${hoursToHM(hours)} ${typeLabel})`;
 	}
 	if (row.late_compensation_type === "pending_overtime") {
 		const hours = row.late_compensation_hours || (row.late_minutes ? Math.round((Number(row.late_minutes) / 60) * 100) / 100 : 0);
-		return `Perlu Potong Lembur (${hours}j)`;
+		return `Perlu Potong Lembur (${hoursToHM(hours)})`;
 	}
 	if (row.late_category === "planned") return "Terlambat Terencana";
 	if (row.late_category === "unexpected") return "Tidak Terencana";
@@ -124,11 +125,7 @@ function lateLabel(row) {
 
 function lateHoursLabel(row) {
 	if (row.late_minutes == null || row.late_minutes <= 0) return "-";
-	const hours = Number(row.late_minutes) / 60;
-	return hours.toLocaleString("id-ID", {
-		maximumFractionDigits: 2,
-		minimumFractionDigits: hours < 1 ? 1 : 0,
-	});
+	return minutesToHM(row.late_minutes);
 }
 
 function lateReasonLabel(row) {
@@ -145,13 +142,13 @@ function approvalStatusLabelForAbsensi(row) {
 function lemburHoursLabel(row) {
 	const n = Number(row.lembur_hours);
 	if (!Number.isFinite(n) || n <= 0) return "-";
-	return n.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+	return hoursToHM(n);
 }
 
 function hoursNumLabel(value) {
 	const n = Number(value);
 	if (!Number.isFinite(n)) return "-";
-	return n.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+	return hoursToHM(n);
 }
 
 function leaveTypeLabel(type) {
@@ -281,9 +278,9 @@ export function exportReportAbsensiAloraExcel({
 		"Status",
 		"Final Status",
 		"Approval",
-		"Lembur (jam)",
+		"Lembur",
 		"Kategori Terlambat",
-		"Durasi Terlambat (jam)",
+		"Durasi Terlambat",
 		"Alasan Terlambat",
 		"Catatan Luar (In)",
 		"Catatan Luar (Out)",
@@ -422,9 +419,9 @@ export function exportReportAbsensiAloraExcel({
 			"Jam Mulai",
 			"Jam Selesai",
 			"Durasi",
-			"RO (jam)",
-			"Lembur (jam)",
-			"Unpaid (jam)",
+			"RO",
+			"Lembur",
+			"Unpaid",
 			"Keterangan",
 		].map((h) => cell(h, headerStyle)),
 	);
