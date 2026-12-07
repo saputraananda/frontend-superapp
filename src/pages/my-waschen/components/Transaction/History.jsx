@@ -73,9 +73,10 @@ export default function History() {
   const badgeFor = (id) => {
     if (!summary) return null;
     if (id === "history") return summary.activeCount;
-    if (id === "refund") return summary.refundTotal;
-    if (id === "delete") return summary.deleteTotal;
-    if (id === "void") return summary.voidPending ?? 0;
+    // Tab request: hanya yang MASIH DIAJUKAN (menunggu approve). Sudah approve / ditolak tidak dihitung;
+    // 0 → angka disembunyikan.
+    const pending = id === "refund" ? summary.refundPending : id === "delete" ? summary.deletePending : id === "void" ? summary.voidPending : null;
+    if (pending != null) return Number(pending) > 0 ? pending : null;
     return null;
   };
 
