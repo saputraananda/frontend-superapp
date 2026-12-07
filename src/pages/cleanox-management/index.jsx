@@ -17,6 +17,7 @@ import {
   HiOutlineBuildingStorefront,
   HiOutlineBellAlert,
   HiOutlineArrowsRightLeft,
+  HiOutlineDocumentText,
 } from "react-icons/hi2";
 
 function cn(...classes) {
@@ -44,8 +45,8 @@ const MENU_GROUPS = [
       {
         to: "/cleanox-management-system/lembur",
         icon: HiOutlineClock,
-        label: "Monitoring Lembur",
-        description: "Pantau lembur karyawan Cleanox",
+        label: "Approval Lembur",
+        description: "Setujui lembur karyawan Cleanox",
         end: false,
       },
       {
@@ -67,6 +68,13 @@ const MENU_GROUPS = [
         icon: HiOutlineBanknotes,
         label: "Kasbon & Pinjaman",
         description: "Approval kasbon dan pinjaman karyawan",
+        end: false,
+      },
+      {
+        to: "/cleanox-management-system/slip-gaji",
+        icon: HiOutlineDocumentText,
+        label: "Slip Gaji",
+        description: "Upload slip gaji karyawan Cleanox",
         end: false,
       },
       {
