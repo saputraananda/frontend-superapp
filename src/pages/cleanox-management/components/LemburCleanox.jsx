@@ -110,18 +110,91 @@ function StatCard({ title, value, subtitle, tone = "blue", Icon }) {
 	);
 }
 
+const STATUS_META = {
+	pengajuan: { label: "Menunggu", cls: "bg-amber-50 text-amber-700 border-amber-200" },
+	disetujui: { label: "Disetujui", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+	ditolak: { label: "Ditolak", cls: "bg-rose-50 text-rose-700 border-rose-200" },
+};
+
 function StatusBadge({ status }) {
-	const s = String(status || "").toLowerCase();
-	const cls =
-		s === "aktif"
-			? "bg-amber-50 text-amber-700 border-amber-200"
-			: s === "selesai"
-				? "bg-emerald-50 text-emerald-700 border-emerald-200"
-				: "bg-slate-50 text-slate-600 border-slate-200";
+	const meta = STATUS_META[status] || { label: status || "-", cls: "bg-slate-50 text-slate-600 border-slate-200" };
 	return (
-		<span className={cn("inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold capitalize", cls)}>
-			{status || "-"}
+		<span className={cn("inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold capitalize", meta.cls)}>
+			{meta.label}
 		</span>
+	);
+}
+
+// Tombol keputusan untuk lembur yang masih menunggu. Keputusan tidak bisa dibatalkan dari sini.
+function DecisionActions({ overtimeId, onDecided }) {
+	const [rejecting, setRejecting] = useState(false);
+	const [note, setNote] = useState("");
+	const [saving, setSaving] = useState(false);
+	const [err, setErr] = useState("");
+
+	const decide = async (status) => {
+		if (status === "ditolak" && !note.trim()) {
+			setErr("Alasan penolakan wajib diisi");
+			return;
+		}
+		setSaving(true);
+		setErr("");
+		try {
+			await api(`/cleanox/overtime/${overtimeId}/status`, {
+				method: "PUT",
+				body: JSON.stringify({ status, note: note.trim() }),
+			});
+			await onDecided();
+		} catch (ex) {
+			setErr(ex.message);
+			setSaving(false);
+		}
+	};
+
+	return (
+		<div className="space-y-2 border-t border-slate-100 pt-3">
+			{err ? <p className="text-xs font-medium text-rose-600">{err}</p> : null}
+			{rejecting ? (
+				<textarea
+					rows={2}
+					maxLength={1000}
+					value={note}
+					onChange={(e) => setNote(e.target.value)}
+					placeholder="Alasan penolakan..."
+					aria-label="Alasan penolakan"
+					className="w-full resize-none rounded-xl border border-slate-200 px-3 py-2 text-sm"
+				/>
+			) : null}
+			<div className="flex justify-end gap-2">
+				<button
+					type="button"
+					disabled={saving}
+					onClick={() => (rejecting ? decide("ditolak") : setRejecting(true))}
+					className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-700 disabled:opacity-50"
+				>
+					{rejecting ? "Kirim Penolakan" : "Tolak"}
+				</button>
+				{rejecting ? (
+					<button
+						type="button"
+						disabled={saving}
+						onClick={() => setRejecting(false)}
+						className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600"
+					>
+						Batal
+					</button>
+				) : (
+					<button
+						type="button"
+						disabled={saving}
+						onClick={() => decide("disetujui")}
+						className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+					>
+						Setujui
+					</button>
+				)}
+			</div>
+		</div>
 	);
 }
 
@@ -138,7 +211,7 @@ export default function LemburCleanox() {
 
 	const [records, setRecords] = useState([]);
 	const [pagination, setPagination] = useState({ page: 1, total: 0, totalPages: 1, limit: 50 });
-	const [summary, setSummary] = useState({ total: 0, total_minutes: 0, aktif: 0, selesai: 0 });
+	const [summary, setSummary] = useState({ total: 0, total_minutes: 0, pengajuan: 0 });
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState("");
 	const [filterType, setFilterType] = useState("");
@@ -175,7 +248,7 @@ export default function LemburCleanox() {
 					...(data?.pagination || {}),
 					page: data?.pagination?.page || prev.page,
 				}));
-				setSummary(data?.summary || { total: 0, total_minutes: 0, aktif: 0, selesai: 0 });
+				setSummary(data?.summary || { total: 0, total_minutes: 0, pengajuan: 0 });
 			} catch (err) {
 				setError(err?.message || "Gagal memuat data lembur");
 			} finally {
@@ -234,9 +307,9 @@ export default function LemburCleanox() {
 			<div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-5">
 				<div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
 					<div>
-						<h1 className="text-2xl font-bold text-slate-900">Monitoring Lembur</h1>
+						<h1 className="text-2xl font-bold text-slate-900">Approval Lembur</h1>
 						<p className="mt-1 text-sm text-slate-500">
-							Pantau lembur karyawan Cleanox — read-only, cutoff 26→25.
+							Setujui atau tolak lembur karyawan Cleanox — cutoff 26→25.
 						</p>
 					</div>
 					<button
@@ -261,14 +334,14 @@ export default function LemburCleanox() {
 					<StatCard
 						title="Total Jam Lembur"
 						value={formatDuration(summary.total_minutes)}
-						subtitle={`${summary.total_minutes || 0} menit (selesai)`}
+						subtitle={`${summary.total_minutes || 0} menit (tidak termasuk yang ditolak)`}
 						tone="emerald"
 						Icon={HiOutlineCheckCircle}
 					/>
 					<StatCard
-						title="Sedang Aktif"
-						value={summary.aktif}
-						subtitle="Pengajuan belum selesai"
+						title="Menunggu Approval"
+						value={summary.pengajuan}
+						subtitle="Belum diputuskan"
 						tone="amber"
 						Icon={HiOutlineExclamationTriangle}
 					/>
@@ -320,8 +393,9 @@ export default function LemburCleanox() {
 								className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
 							>
 								<option value="">Semua</option>
-								<option value="aktif">Aktif</option>
-								<option value="selesai">Selesai</option>
+								{Object.entries(STATUS_META).map(([value, meta]) => (
+									<option key={value} value={value}>{meta.label}</option>
+								))}
 							</select>
 						</div>
 						<div>
@@ -489,6 +563,27 @@ export default function LemburCleanox() {
 									{detailItem.description || "-"}
 								</p>
 							</div>
+							{detailItem.approved_by_name ? (
+								<p className="text-xs text-slate-500">
+									Diputuskan oleh <span className="font-semibold">{detailItem.approved_by_name}</span>
+									{" · "}{formatDateTime(detailItem.approved_at)}
+								</p>
+							) : null}
+							{detailItem.rejection_note ? (
+								<p className="rounded-xl border border-rose-100 bg-rose-50 p-3 text-xs text-rose-700">
+									Alasan ditolak: {detailItem.rejection_note}
+								</p>
+							) : null}
+							{detailItem.status === "pengajuan" ? (
+								<DecisionActions
+									key={detailItem.id}
+									overtimeId={detailItem.id}
+									onDecided={async () => {
+										setDetailItem(null);
+										await fetchRecords();
+									}}
+								/>
+							) : null}
 						</div>
 					</div>
 				</div>
