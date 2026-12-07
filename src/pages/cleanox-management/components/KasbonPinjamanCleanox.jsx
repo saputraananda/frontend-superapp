@@ -185,6 +185,7 @@ const PAYMENT_METHOD_LABEL = {
 	potong_gaji: "Potong Gaji",
 	transfer: "Transfer",
 	lainnya: "Lainnya",
+	langsung: "Bayar Langsung",
 };
 
 function Toast({ toast }) {
@@ -621,6 +622,7 @@ const EMPTY_FORM = {
 	type: "kasbon",
 	submission_date: todayISO(),
 	amount_requested: "",
+	tenor_count: "1",
 	purpose: "",
 	notes: "",
 };
@@ -642,6 +644,7 @@ function FormModal({ open, onClose, onSaved, employees, editData }) {
 				type: editData.type || "kasbon",
 				submission_date: toDateOnly(editData.submission_date),
 				amount_requested: scaleShortRupiahDigits(toRupiahDigits(editData.amount_requested)),
+				tenor_count: String(editData.tenor_count || 1),
 				purpose: editData.purpose || "",
 				notes: editData.notes || "",
 			});
@@ -681,6 +684,7 @@ function FormModal({ open, onClose, onSaved, employees, editData }) {
 			fd.append("type", form.type);
 			fd.append("submission_date", form.submission_date);
 			fd.append("amount_requested", amount);
+			fd.append("tenor_count", form.type === "pinjaman" ? form.tenor_count : "1");
 			fd.append("purpose", form.purpose);
 			fd.append("notes", form.notes || "");
 			if (file) fd.append("proof_file", file);
@@ -774,6 +778,22 @@ function FormModal({ open, onClose, onSaved, employees, editData }) {
 						/>
 					</div>
 
+					{form.type === "pinjaman" && (
+						<div>
+							<label className="mb-1.5 block text-xs font-semibold text-slate-600">
+								Jumlah Termin (1–36) <span className="text-rose-500">*</span>
+							</label>
+							<input
+								type="number"
+								min="1"
+								max="36"
+								value={form.tenor_count}
+								onChange={(e) => setForm((f) => ({ ...f, tenor_count: e.target.value }))}
+								className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-300"
+							/>
+						</div>
+					)}
+
 					<div>
 						<label className="mb-1.5 block text-xs font-semibold text-slate-600">
 							Keperluan / Tujuan <span className="text-rose-500">*</span>
@@ -864,6 +884,8 @@ function StatusModal({ open, onClose, onSaved, row }) {
 	const [approvedNote, setApprovedNote] = useState("");
 	const [rejectionNote, setRejectionNote] = useState("");
 	const [amountApproved, setAmountApproved] = useState("");
+	const [paymentMethod, setPaymentMethod] = useState("potong_gaji");
+	const [limitSummary, setLimitSummary] = useState(null);
 	const [saving, setSaving] = useState(false);
 	const [err, setErr] = useState("");
 
@@ -876,6 +898,11 @@ function StatusModal({ open, onClose, onSaved, row }) {
 			setAmountApproved(
 				scaleShortRupiahDigits(toRupiahDigits(row.amount_approved ?? row.amount_requested))
 			);
+			setPaymentMethod("potong_gaji");
+			setLimitSummary(null);
+			api(`${API}/${row.id}/limit`)
+				.then((res) => setLimitSummary(res.data))
+				.catch((ex) => setErr(ex.message));
 			setErr("");
 		}
 	}, [open, row]);
@@ -910,6 +937,7 @@ function StatusModal({ open, onClose, onSaved, row }) {
 					approved_note: approvedNote || undefined,
 					rejection_note: rejectionNote || undefined,
 					amount_approved: approvedAmount,
+					payment_method: targetStatus === "disetujui" ? paymentMethod : undefined,
 					actor_id: actor.id,
 					actor_name: actor.name,
 				}),
@@ -1009,6 +1037,34 @@ function StatusModal({ open, onClose, onSaved, row }) {
 								</label>
 								<RupiahInput value={amountApproved} onChange={setAmountApproved} />
 							</div>
+							{limitSummary && (
+								<div className="grid grid-cols-3 gap-2">
+									{[
+										["Limit", limitSummary.limit],
+										["Sekarang", limitSummary.sekarang],
+										["Sisa", limitSummary.sisa],
+									].map(([label, value]) => (
+										<div key={label} className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-center">
+											<p className="text-xs text-slate-400">{label}</p>
+											<p className="mt-0.5 text-sm font-bold text-slate-700">{fmtRupiah(value)}</p>
+										</div>
+									))}
+								</div>
+							)}
+							<div>
+								<label className="mb-1.5 block text-xs font-semibold text-slate-600">
+									Metode Bayar <span className="text-rose-500">*</span>
+									{row.type === "pinjaman" && ` · ${row.tenor_count || 1} termin`}
+								</label>
+								<select
+									value={paymentMethod}
+									onChange={(e) => setPaymentMethod(e.target.value)}
+									className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-300"
+								>
+									<option value="potong_gaji">Potong Gaji</option>
+									<option value="langsung">Bayar Langsung</option>
+								</select>
+							</div>
 							<div>
 								<label className="mb-1.5 block text-xs font-semibold text-slate-600">
 									Catatan Persetujuan
@@ -1056,6 +1112,101 @@ function StatusModal({ open, onClose, onSaved, row }) {
 					</button>
 				</div>
 			</div>
+		</div>
+	);
+}
+
+function InstallmentRow({ kasbonId, payment, onPaid }) {
+	const [paying, setPaying] = useState(false);
+	const [amount, setAmount] = useState("");
+	const [proof, setProof] = useState(null);
+	const [saving, setSaving] = useState(false);
+	const [err, setErr] = useState("");
+	const isPaid = payment.status === "terbayar";
+
+	const openForm = () => {
+		setAmount(toRupiahDigits(payment.amount));
+		setProof(null);
+		setErr("");
+		setPaying(true);
+	};
+
+	const handlePay = async () => {
+		if (!proof) {
+			setErr("Bukti pembayaran wajib dilampirkan");
+			return;
+		}
+		setSaving(true);
+		setErr("");
+		try {
+			const fd = new FormData();
+			fd.append("amount", amount);
+			fd.append("proof_file", proof);
+			await apiUpload(`${API}/${kasbonId}/payment/${payment.id}/paid`, { method: "PUT", body: fd });
+			setPaying(false);
+			await onPaid();
+		} catch (ex) {
+			setErr(ex.message);
+		} finally {
+			setSaving(false);
+		}
+	};
+
+	return (
+		<div className="rounded-xl border border-slate-100 bg-white px-3 py-2.5">
+			<div className="flex items-center gap-3">
+				<div className="min-w-0 flex-1">
+					<p className="text-sm font-semibold text-slate-800">
+						Termin {payment.installment_no} · {fmtRupiah(payment.amount)}
+					</p>
+					<p className="text-xs text-slate-400">
+						Jatuh tempo {fmtDate(payment.due_date)} · {PAYMENT_METHOD_LABEL[payment.payment_method] || payment.payment_method} ·{" "}
+						<span className={isPaid ? "font-semibold text-emerald-600" : "font-semibold text-amber-600"}>
+							{isPaid ? "Lunas" : "Belum"}
+						</span>
+					</p>
+					{payment.notes && <p className="truncate text-xs text-slate-500">{payment.notes}</p>}
+				</div>
+				{payment.proof_url && <PhotoThumb url={payment.proof_url} label="Bukti pembayaran" />}
+				{!isPaid && !paying && (
+					<button
+						type="button"
+						onClick={openForm}
+						className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+					>
+						Tandai Lunas
+					</button>
+				)}
+			</div>
+			{paying && (
+				<div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+					{err && <p className="text-xs font-medium text-rose-600">{err}</p>}
+					<RupiahInput value={amount} onChange={setAmount} className="py-2" />
+					<input
+						type="file"
+						accept=".jpg,.jpeg,.png,.webp,.pdf"
+						onChange={(e) => setProof(e.target.files[0] || null)}
+						className="block w-full text-xs text-slate-500"
+					/>
+					<div className="flex justify-end gap-2">
+						<button
+							type="button"
+							onClick={() => setPaying(false)}
+							className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600"
+						>
+							Batal
+						</button>
+						<button
+							type="button"
+							onClick={handlePay}
+							disabled={saving}
+							className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+						>
+							{saving ? "Menyimpan..." : "Simpan Pembayaran"}
+						</button>
+					</div>
+				</div>
+			)}
 		</div>
 	);
 }
@@ -1200,7 +1351,7 @@ function DetailModal({ open, onClose, rowId, onRefresh }) {
 							</div>
 
 							<div className="flex gap-1 px-6 pb-2">
-								{["tracking", ...(data.type === "pinjaman" && data.status === "disetujui" ? ["pembayaran"] : [])].map(
+								{["tracking", ...(data.status === "disetujui" ? ["pembayaran"] : [])].map(
 									(t) => (
 										<button
 											key={t}
@@ -1211,7 +1362,7 @@ function DetailModal({ open, onClose, rowId, onRefresh }) {
 												tab === t ? "bg-[#1b3459] text-white" : "text-slate-500 hover:bg-slate-100"
 											)}
 										>
-											{t === "tracking" ? "Tracking Status" : "Riwayat Pembayaran"}
+											{t === "tracking" ? "Tracking Status" : "Jadwal & Pembayaran"}
 										</button>
 									)
 								)}
@@ -1224,14 +1375,16 @@ function DetailModal({ open, onClose, rowId, onRefresh }) {
 									</div>
 								)}
 
-								{tab === "pembayaran" && data.type === "pinjaman" && (
+								{tab === "pembayaran" && (
 									<div className="space-y-4 pt-2">
-										<PaymentProgressBar
-											totalPaid={data.total_paid || 0}
-											amountApproved={Number(data.amount_approved)}
-										/>
+										{data.remaining !== null && (
+											<PaymentProgressBar
+												totalPaid={data.total_paid || 0}
+												amountApproved={Number(data.amount_approved)}
+											/>
+										)}
 
-										<div className="grid grid-cols-3 gap-2">
+										<div className={cn("grid grid-cols-3 gap-2", data.remaining === null && "hidden")}>
 											{[
 												{ label: "Disetujui", val: fmtRupiah(data.amount_approved), cls: "text-slate-700" },
 												{ label: "Terbayar", val: fmtRupiah(data.total_paid), cls: "text-emerald-700" },
@@ -1251,7 +1404,21 @@ function DetailModal({ open, onClose, rowId, onRefresh }) {
 											))}
 										</div>
 
-										{data.payments?.length > 0 ? (
+										{data.has_schedule ? (
+											<div className="space-y-2">
+												{data.payments.map((p) => (
+													<InstallmentRow
+														key={p.id}
+														kasbonId={data.id}
+														payment={p}
+														onPaid={async () => {
+															await fetchDetail();
+															onRefresh();
+														}}
+													/>
+												))}
+											</div>
+										) : data.payments?.length > 0 ? (
 											<div className="space-y-2">
 												<p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
 													Riwayat Pembayaran
@@ -1288,10 +1455,12 @@ function DetailModal({ open, onClose, rowId, onRefresh }) {
 												))}
 											</div>
 										) : (
-											<p className="py-2 text-center text-sm text-slate-400">Belum ada pembayaran tercatat</p>
+											<p className="py-2 text-center text-sm text-slate-400">
+												{data.type === "pinjaman" ? "Belum ada pembayaran tercatat" : "Pengajuan lama tanpa jadwal cicilan"}
+											</p>
 										)}
 
-										{(data.remaining === null || data.remaining > 0) && (
+										{!data.has_schedule && data.type === "pinjaman" && (data.remaining === null || data.remaining > 0) && (
 											<div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
 												<p className="text-xs font-semibold text-slate-600">Catat Pembayaran Baru</p>
 												{payErr && <p className="text-xs font-medium text-rose-600">{payErr}</p>}
@@ -1355,7 +1524,7 @@ function DetailModal({ open, onClose, rowId, onRefresh }) {
 										{data.remaining !== null && data.remaining <= 0 && (
 											<div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
 												<HiOutlineCheckCircle className="h-5 w-5 shrink-0 text-emerald-600" />
-												<p className="text-sm font-semibold text-emerald-700">Pinjaman telah lunas!</p>
+												<p className="text-sm font-semibold text-emerald-700">Sudah lunas!</p>
 											</div>
 										)}
 									</div>
@@ -2081,8 +2250,8 @@ export default function KasbonPinjamanCleanox() {
 													)}
 												</td>
 												<td className="px-4 py-3.5">
-													{row.type === "pinjaman" && row.status === "disetujui" ? (
-														(row.remaining ?? 1) <= 0 ? (
+													{row.status === "disetujui" && row.remaining != null ? (
+														row.remaining <= 0 ? (
 															<span className="inline-flex items-center rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold tracking-wide text-emerald-700">
 																LUNAS
 															</span>
@@ -2132,17 +2301,19 @@ export default function KasbonPinjamanCleanox() {
 																<HiOutlineClipboardDocumentCheck className="h-3.5 w-3.5" /> Status
 															</button>
 														)}
-														<button
-															type="button"
-															onClick={() => {
-																setEditData(row);
-																setFormOpen(true);
-															}}
-															className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-[#1b3459]"
-															title="Edit"
-														>
-															<HiOutlinePencilSquare className="h-4 w-4" />
-														</button>
+														{!["disetujui", "ditolak"].includes(row.status) && (
+															<button
+																type="button"
+																onClick={() => {
+																	setEditData(row);
+																	setFormOpen(true);
+																}}
+																className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-[#1b3459]"
+																title="Edit"
+															>
+																<HiOutlinePencilSquare className="h-4 w-4" />
+															</button>
+														)}
 														<button
 															type="button"
 															onClick={() => setDeleteTarget(row)}
