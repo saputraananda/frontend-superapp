@@ -115,6 +115,7 @@ import EmployeeCleanox from "./pages/cleanox-management/components/EmployeeClean
 import AbsensiKaryawanCleanox from "./pages/cleanox-management/components/AbsensiKaryawanCleanox";
 import PerizinanCleanox from "./pages/cleanox-management/components/PerizinanCleanox";
 import KasbonPinjamanCleanox from "./pages/cleanox-management/components/KasbonPinjamanCleanox";
+import SlipGajiCleanox from "./pages/cleanox-management/components/SlipGajiCleanox";
 import LemburCleanox from "./pages/cleanox-management/components/LemburCleanox";
 import MakanSiangCleanox from "./pages/cleanox-management/components/MakanSiangCleanox";
 import MasterAreaKebersihanCleanox from "./pages/cleanox-management/components/MasterAreaKebersihanCleanox";
@@ -676,6 +677,7 @@ export default function App() {
           <Route path="/cleanox-management-system/lembur" element={<LemburCleanox />} />
           <Route path="/cleanox-management-system/perizinan" element={<PerizinanCleanox />} />
           <Route path="/cleanox-management-system/kasbon-pinjaman" element={<KasbonPinjamanCleanox />} />
+          <Route path="/cleanox-management-system/slip-gaji" element={<SlipGajiCleanox />} />
           <Route path="/cleanox-management-system/makan-siang" element={<MakanSiangCleanox />} />
           <Route path="/cleanox-management-system/report-area-kebersihan" element={<MasterAreaKebersihanCleanox />} />
           <Route path="/cleanox-management-system/report-area-kebersihan/:employeeId" element={<Navigate to="/cleanox-management-system/report-area-kebersihan" replace />} />

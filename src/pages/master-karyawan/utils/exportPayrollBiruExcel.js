@@ -1,5 +1,6 @@
 import XLSXStyle from "xlsx-js-style";
 import { saveAs } from "file-saver";
+import { hoursToHM } from "./formatDuration";
 
 const C = {
 	headerIdentitasBg: "1E3A5F", // Dark Navy
@@ -161,7 +162,7 @@ export function exportPayrollBiruExcel({
 			cell("OFF", subKehadiranStyle),
 			cell("Lembur Reguler", subKehadiranStyle),
 			cell("Unpaid Leave", subKehadiranStyle),
-			cell("Pot per Jam\n(Jam)", subBlueStyle),
+			cell("Pot per Jam", subBlueStyle),
 			cell("Konsumsi (Telat)\n(Berapa Kali)", subBlueStyle),
 			cell("Konsumsi (Unpaid)\n(Hari)", subBlueStyle),
 			cell("Transport (Unpaid)\n(Hari)", subBlueStyle),
@@ -236,10 +237,10 @@ export function exportPayrollBiruExcel({
 			// Kehadiran & Lembur
 			cell(keh, { ...cellCenter, font: { ...cellCenter.font, bold: true, color: { rgb: C.kehadiranText } } }),
 			cell(off, cellCenter),
-			cell(lmb > 0 ? lmb.toLocaleString("id-ID", { maximumFractionDigits: 2 }) : "-", lmb > 0 ? { ...cellCenter, font: { ...cellCenter.font, bold: true, color: { rgb: C.lemburText } } } : cellCenter),
+			cell(lmb > 0 ? hoursToHM(lmb) : "-", lmb > 0 ? { ...cellCenter, font: { ...cellCenter.font, bold: true, color: { rgb: C.lemburText } } } : cellCenter),
 			cell(unp > 0 ? unp : 0, unp > 0 ? { ...cellCenter, font: { ...cellCenter.font, bold: true, color: { rgb: C.unpaidText } } } : cellCenter),
 			// Kolom Biru Master Gaji
-			cell(potJam > 0 ? potJam.toLocaleString("id-ID", { maximumFractionDigits: 2 }) : 0, potJam > 0 ? { ...cellBlueNum, font: { ...cellBlueNum.font, color: { rgb: C.unpaidText } } } : cellBlueNum),
+			cell(potJam > 0 ? hoursToHM(potJam) : 0, potJam > 0 ? { ...cellBlueNum, font: { ...cellBlueNum.font, color: { rgb: C.unpaidText } } } : cellBlueNum),
 			cell(konsTelat > 0 ? konsTelat : 0, konsTelat > 0 ? { ...cellBlueNum, font: { ...cellBlueNum.font, color: { rgb: "92400E" } } } : cellBlueNum),
 			cell(konsUnpaid > 0 ? konsUnpaid : 0, cellBlueNum),
 			cell(transUnpaid > 0 ? transUnpaid : 0, cellBlueNum),
@@ -269,9 +270,9 @@ export function exportPayrollBiruExcel({
 		empty(totalStyle),
 		cell(totalKehadiran, { ...totalStyle, font: { ...totalStyle.font, color: { rgb: C.kehadiranText } } }),
 		cell(totalOff, totalStyle),
-		cell(totalLembur > 0 ? totalLembur.toLocaleString("id-ID", { maximumFractionDigits: 2 }) : "-", { ...totalStyle, font: { ...totalStyle.font, color: { rgb: C.lemburText } } }),
+		cell(totalLembur > 0 ? hoursToHM(totalLembur) : "-", { ...totalStyle, font: { ...totalStyle.font, color: { rgb: C.lemburText } } }),
 		cell(totalUnpaidLeave, { ...totalStyle, font: { ...totalStyle.font, color: { rgb: C.unpaidText } } }),
-		cell(totalPotPerJam.toLocaleString("id-ID", { maximumFractionDigits: 2 }), totalBlueStyle),
+		cell(hoursToHM(totalPotPerJam), totalBlueStyle),
 		cell(totalKonsumsiTelat, totalBlueStyle),
 		cell(totalKonsumsiUnpaid, totalBlueStyle),
 		cell(totalTransportUnpaid, totalBlueStyle),

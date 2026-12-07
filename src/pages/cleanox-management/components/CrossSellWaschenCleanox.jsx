@@ -1503,8 +1503,8 @@ export default function CrossSellWaschenCleanox() {
                     <th className="py-3 px-3 min-w-[140px]">Staff</th>
                     <th className="py-3 px-3 min-w-[100px]">Posisi</th>
                     <th className="py-3 px-3 min-w-[110px]">Ruko / Outlet</th>
-                    <th className="py-3 px-3 min-w-[110px]">Rekomendasi</th>
-                    <th className="py-3 px-3 min-w-[140px]">Progres</th>
+                    <th className="py-3 px-3 min-w-[110px]">Target</th>
+                    <th className="py-3 px-3 min-w-[140px]">Persentase</th>
                     <th className="py-3 px-3 min-w-[130px]">Status KPI</th>
                     <th className="py-3 px-3 min-w-[80px] text-center">Transaksi</th>
                   </tr>

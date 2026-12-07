@@ -22,6 +22,7 @@ import {
 import { api, BASE_URL } from "../../../lib/api";
 import { exportReportAbsensiAloraExcel } from "../utils/exportReportAbsensiAloraExcel";
 import { exportReportAbsensiMultiSheetExcel } from "../utils/exportReportAbsensiMultiSheetExcel";
+import { hoursToHM, minutesToHM } from "../utils/formatDuration";
 import AddManualAttendanceAloraModal from "./AddManualAttendanceAloraModal";
 import EditManualAttendanceAloraModal from "./EditManualAttendanceAloraModal";
 import DeleteManualAttendanceAloraModal from "./DeleteManualAttendanceAloraModal";
@@ -86,23 +87,18 @@ function formatApprovalStatus(row) {
 
 function formatDurationHours(row) {
 	if (row.duration_hours == null) return "-";
-	return `${Number(row.duration_hours).toLocaleString("id-ID", { maximumFractionDigits: 2 })} jam`;
+	return hoursToHM(row.duration_hours);
 }
 
 function formatLemburHours(row) {
 	const n = Number(row?.lembur_hours);
 	if (!Number.isFinite(n) || n <= 0) return "—";
-	return `${n.toLocaleString("id-ID", { maximumFractionDigits: 2 })} jam`;
+	return hoursToHM(n);
 }
 
 function formatLateHours(minutes) {
 	if (minutes == null || minutes <= 0) return null;
-	const hours = Number(minutes) / 60;
-	const formatted = hours.toLocaleString("id-ID", {
-		maximumFractionDigits: 2,
-		minimumFractionDigits: hours < 1 ? 1 : 0,
-	});
-	return `${formatted} jam`;
+	return minutesToHM(minutes);
 }
 
 function formatLateCell(row) {
@@ -136,7 +132,7 @@ function LateCell({ row }) {
 				<p className="text-xs font-semibold text-slate-700">{late.category}</p>
 				<span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
 					<HiOutlineCheckCircle className="h-3 w-3 shrink-0" />
-					Jam Telat Ditutup ({hours}j {typeLabel})
+					Jam Telat Ditutup ({hoursToHM(hours)} {typeLabel})
 				</span>
 				{late.duration && (
 					<p className="text-[11px] text-slate-400">
@@ -158,7 +154,7 @@ function LateCell({ row }) {
 				<p className="text-xs font-semibold text-slate-700">{late.category}</p>
 				<span className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-300 px-2 py-0.5 text-[11px] font-bold text-amber-800">
 					<HiOutlineExclamationTriangle className="h-3 w-3 shrink-0 text-amber-600" />
-					Perlu Potong Saldo Lembur ({hours}j)
+					Perlu Potong Saldo Lembur ({hoursToHM(hours)})
 				</span>
 				{late.duration && (
 					<p className="text-[11px] text-slate-400">
@@ -238,6 +234,9 @@ function resolvePhotoUrl(url) {
 	if (/^https?:\/\//i.test(url)) return url;
 	return `${BASE_URL}${url.startsWith("/") ? url : `/${url}`}`;
 }
+
+// Telat >= 60 menit (dari 08:00) setara jam masuk 09:00 ke atas; di bawah itu tidak bisa dipotong lembur/RO.
+const LATE_COMPENSATE_MIN_MINUTES = 60;
 
 const PERIOD_MONTHS = [
 	{ value: 1, label: "Januari" },
@@ -637,6 +636,16 @@ export default function ReportAbsensiAlora() {
 	useEffect(() => {
 		fetchAbsensi();
 	}, [fetchAbsensi]);
+
+	const clearLateFlag = async (row) => {
+		if (!window.confirm('Hapus tanda "Perlu Potong Saldo Lembur" pada absensi ini? Menit telat dan data lain tidak berubah.')) return;
+		try {
+			await api(`/alora/attendance/${row.attendance_id}/clear-late-flag`, { method: "POST" });
+			fetchAbsensi({ silent: true });
+		} catch (err) {
+			setError(err.message || "Gagal menghapus tanda");
+		}
+	};
 
 	useEffect(() => {
 		if (!photoViewer) return;
@@ -1118,21 +1127,21 @@ export default function ReportAbsensiAlora() {
 											<td className="px-4 py-3 text-center text-sm font-semibold text-rose-700">{row.incomplete_count}</td>
 											<td className="px-4 py-3 text-center text-sm font-semibold text-violet-700">
 												{Number(row.total_lembur_hours) > 0
-													? `${Number(row.total_lembur_hours).toLocaleString("id-ID", { maximumFractionDigits: 2 })} jam`
+													? hoursToHM(row.total_lembur_hours)
 													: "—"}
 											</td>
 											<td className="px-4 py-3 text-center text-sm font-semibold text-sky-700">
 												{Number(row.total_ro_earned_hours) > 0
-													? `${Number(row.total_ro_earned_hours).toLocaleString("id-ID", { maximumFractionDigits: 2 })} jam`
+													? hoursToHM(row.total_ro_earned_hours)
 													: "—"}
 											</td>
 											<td className="px-4 py-3 text-center text-sm font-semibold text-amber-700">
 												{Number(row.izin_unpaid_hours) > 0
-													? `${Number(row.izin_unpaid_hours).toLocaleString("id-ID", { maximumFractionDigits: 2 })} jam`
+													? hoursToHM(row.izin_unpaid_hours)
 													: "—"}
 											</td>
 											<td className="px-4 py-3 text-center text-sm font-semibold text-sky-700">
-												{`${Number(row.replace_off_hours || 0).toLocaleString("id-ID", { maximumFractionDigits: 2 })} jam`}
+												{hoursToHM(row.replace_off_hours || 0)}
 											</td>
 										</tr>
 									))}
@@ -1240,8 +1249,8 @@ export default function ReportAbsensiAlora() {
 									<th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Foto Out</th>
 									<th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Durasi</th>
 									<th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Mode</th>
-									<th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Durasi (jam)</th>
-									<th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Lembur (jam)</th>
+									<th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Durasi</th>
+									<th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Lembur</th>
 									<th className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Lokasi / Koordinat</th>
 									<SortTh col="status_label" label="Status Teknis" sort={sort} onSort={handleSort} />
 									<SortTh col="final_status" label="Final Status" sort={sort} onSort={handleSort} />
@@ -1364,7 +1373,18 @@ export default function ReportAbsensiAlora() {
 												{isHrd && (
 													<td className="whitespace-nowrap px-4 py-3">
 														<div className="flex items-center gap-1.5">
-															{row.late_minutes != null && Number(row.late_minutes) > 0 && !row.is_late_waived && (
+															{row.late_compensation_type === "pending_overtime" && (
+																<button
+																	type="button"
+																	onClick={() => clearLateFlag(row)}
+																	className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50"
+																	title='Hapus tanda "Perlu Potong Saldo Lembur"'
+																>
+																	<HiOutlineXMark className="h-3.5 w-3.5" />
+																	Hapus Tanda
+																</button>
+															)}
+															{row.late_minutes != null && Number(row.late_minutes) >= LATE_COMPENSATE_MIN_MINUTES && !row.is_late_waived && (
 																<button
 																	type="button"
 																	onClick={() => setCompensateModalItem(row)}
@@ -1451,11 +1471,11 @@ export default function ReportAbsensiAlora() {
 												<p>{row.mode_label || "Harian"}</p>
 											</div>
 											<div>
-												<p className="font-semibold text-slate-400">Durasi (jam)</p>
+												<p className="font-semibold text-slate-400">Durasi</p>
 												<p>{formatDurationHours(row)}</p>
 											</div>
 											<div>
-												<p className="font-semibold text-slate-400">Lembur (jam)</p>
+												<p className="font-semibold text-slate-400">Lembur</p>
 												<p className="font-semibold text-violet-700">{formatLemburHours(row)}</p>
 											</div>
 											<div>
@@ -1478,7 +1498,7 @@ export default function ReportAbsensiAlora() {
 																<p className="font-semibold text-slate-700">{late.category}</p>
 																<span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
 																	<HiOutlineCheckCircle className="h-3 w-3 shrink-0" />
-																	Jam Telat Ditutup ({hours}j {typeLabel})
+																	Jam Telat Ditutup ({hoursToHM(hours)} {typeLabel})
 																</span>
 																{late.duration && (
 																	<p className="text-[11px] text-slate-400">Durasi Asli: {late.duration}</p>
@@ -1522,7 +1542,17 @@ export default function ReportAbsensiAlora() {
 
 										{isHrd && (
 											<div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-100 pt-2.5">
-												{row.late_minutes != null && Number(row.late_minutes) > 0 && !row.is_late_waived && (
+												{row.late_compensation_type === "pending_overtime" && (
+													<button
+														type="button"
+														onClick={() => clearLateFlag(row)}
+														className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
+													>
+														<HiOutlineXMark className="h-3.5 w-3.5" />
+														Hapus Tanda
+													</button>
+												)}
+												{row.late_minutes != null && Number(row.late_minutes) >= LATE_COMPENSATE_MIN_MINUTES && !row.is_late_waived && (
 													<button
 														type="button"
 														onClick={() => setCompensateModalItem(row)}

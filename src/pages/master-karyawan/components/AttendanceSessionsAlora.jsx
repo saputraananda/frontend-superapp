@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { HiOutlineCheckCircle, HiOutlineClock, HiOutlineExclamationTriangle } from "react-icons/hi2";
 import { api, apiUpload } from "../../../lib/api";
+import { hoursToHM } from "../utils/formatDuration";
 
 function cn(...classes) {
 	return classes.filter(Boolean).join(" ");
@@ -248,7 +249,7 @@ export default function AttendanceSessionsAlora() {
 										</td>
 										<td className="px-4 py-3 text-xs">{formatDateOnly(row.work_date)}</td>
 										<td className="px-4 py-3 text-xs whitespace-nowrap">{row.start_time}–{row.end_time}</td>
-										<td className="px-4 py-3 text-xs">{row.duration_hours} jam</td>
+										<td className="px-4 py-3 text-xs">{hoursToHM(row.duration_hours)}</td>
 										<td className="px-4 py-3 text-xs">{row.status}</td>
 										<td className="px-4 py-3">
 											{row.status === "Pending_Supervisor" && (
