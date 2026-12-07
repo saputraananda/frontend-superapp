@@ -58,7 +58,9 @@ const EMPTY_FORM = {
   code: "",
   name: "",
   tier: "Gold",
-  outlet_id: "",
+  package_kind: "Membership",
+  is_paid_deposit: 0,
+  outlet_ids: [],
   top_up_amount: 0,
   validity_days: 180,
   description: "",
@@ -111,13 +113,14 @@ export default function MembershipPackage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.code.trim() || !formData.name.trim() || !formData.top_up_amount) {
+    if (!formData.code.trim() || !formData.name.trim() || (formData.package_kind !== "Deposit" && !formData.top_up_amount)) {
       setFormError("Kode, Nama Paket, dan Nominal Top Up wajib diisi");
       return;
     }
     setSubmitting(true); setFormError("");
     try {
-      const payload = { ...formData, top_up_amount: Number(formData.top_up_amount), validity_days: Number(formData.validity_days) || 180, outlet_id: formData.outlet_id || null };
+      const isDeposit = formData.package_kind === "Deposit";
+      const payload = { ...formData, top_up_amount: isDeposit ? 0 : Number(formData.top_up_amount), validity_days: isDeposit ? 0 : Number(formData.validity_days) || 180, outlet_ids: (formData.outlet_ids || []).map(Number) };
       if (formData.id) {
         await api(`/waschen/membership-packages/${formData.id}`, { method: "PUT", body: JSON.stringify(payload) });
         showToast("Paket membership berhasil diperbarui");
@@ -212,14 +215,14 @@ export default function MembershipPackage() {
                   <td className="px-4 py-3.5 text-center text-slate-400">{idx + 1}</td>
                   <td className="px-4 py-3.5 font-mono font-bold text-[#5f1340]">{item.code}</td>
                   <td className="px-4 py-3.5 font-semibold text-slate-800">{item.name}</td>
-                  <td className="px-4 py-3.5"><TierBadge tier={item.tier} /></td>
-                  <td className="px-4 py-3.5 whitespace-nowrap">{item.outlet_id ? <span className="inline-flex rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700">{item.outlet_name || `Outlet #${item.outlet_id}`}</span> : <span className="text-slate-400">Umum</span>}</td>
-                  <td className="px-4 py-3.5 font-bold text-emerald-700">{formatRupiah(item.top_up_amount)}</td>
-                  <td className="px-4 py-3.5 text-slate-600">{item.validity_days} hari ({Math.round(item.validity_days / 30)} bln)</td>
+                  <td className="px-4 py-3.5">{item.package_kind === "Deposit" ? <span className="inline-flex whitespace-nowrap rounded-full border border-cyan-200 bg-cyan-50 px-2 py-0.5 text-[10px] font-bold text-cyan-800">{Number(item.is_paid_deposit) === 1 ? "Deposit · Berbayar" : "Deposit · Gratis"}</span> : <TierBadge tier={item.tier} />}</td>
+                  <td className="px-4 py-3.5">{item.outlet_names?.length ? <div className="flex max-w-[220px] flex-wrap gap-1">{item.outlet_names.map((n) => <span key={n} className="inline-flex rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700 whitespace-nowrap">{n}</span>)}</div> : <span className="text-slate-400">Umum (semua outlet)</span>}</td>
+                  <td className="px-4 py-3.5 font-bold text-emerald-700">{item.package_kind === "Deposit" ? <span className="text-[11px] font-semibold text-slate-400">Diisi saat pengajuan</span> : formatRupiah(item.top_up_amount)}</td>
+                  <td className="px-4 py-3.5 text-slate-600">{item.package_kind === "Deposit" ? "Tanpa batas" : `${item.validity_days} hari (${Math.round(item.validity_days / 30)} bln)`}</td>
                   <td className="px-4 py-3.5 text-center"><StatusBadge isActive={item.is_active} /></td>
                   <td className="px-4 py-3.5 text-right">
                     <div className="inline-flex gap-1">
-                      <button type="button" onClick={() => { setFormData({ ...item, top_up_amount: Number(item.top_up_amount), validity_days: Number(item.validity_days), outlet_id: item.outlet_id ?? "" }); setFormError(""); setModalOpen(true); }} className="rounded-lg border p-1.5 hover:border-amber-300 hover:bg-amber-50"><HiOutlinePencilSquare className="h-4 w-4" /></button>
+                      <button type="button" onClick={() => { setFormData({ ...item, tier: item.tier || "Gold", package_kind: item.package_kind || "Membership", is_paid_deposit: Number(item.is_paid_deposit) === 1 ? 1 : 0, top_up_amount: Number(item.top_up_amount), validity_days: Number(item.validity_days), outlet_ids: item.outlet_ids || (item.outlet_id ? [Number(item.outlet_id)] : []) }); setFormError(""); setModalOpen(true); }} className="rounded-lg border p-1.5 hover:border-amber-300 hover:bg-amber-50"><HiOutlinePencilSquare className="h-4 w-4" /></button>
                       <button type="button" onClick={() => setDeleteTarget(item)} className="rounded-lg border p-1.5 hover:border-rose-300 hover:bg-rose-50"><HiOutlineTrash className="h-4 w-4" /></button>
                     </div>
                   </td>
@@ -231,25 +234,89 @@ export default function MembershipPackage() {
       </div>
 
       {modalOpen && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl border overflow-hidden">
-            <div className="flex items-center justify-between border-b px-5 py-4 bg-slate-50/50">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+          <div className="flex w-full max-w-md max-h-[92vh] sm:max-h-[90vh] flex-col overflow-hidden rounded-t-2xl border bg-white shadow-2xl sm:rounded-2xl">
+            <div className="flex shrink-0 items-center justify-between border-b px-5 py-4 bg-slate-50/50">
               <h3 className="font-bold text-sm">{formData.id ? "Edit Paket" : "Tambah Paket Membership"}</h3>
               <button type="button" onClick={() => setModalOpen(false)}><HiOutlineXMark className="h-5 w-5 text-slate-400" /></button>
             </div>
-            <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
+            <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col text-xs">
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5">
               {formError && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-rose-700">{formError}</div>}
               <div><label className="block font-semibold mb-1">Kode Paket *</label><input type="text" value={formData.code} onChange={(e) => setFormData((p) => ({ ...p, code: e.target.value.toUpperCase() }))} placeholder="MEMBER_GOLD" className={cn(inputCls, "font-mono uppercase")} required /></div>
               <div><label className="block font-semibold mb-1">Nama Paket *</label><input type="text" value={formData.name} onChange={(e) => setFormData((p) => ({ ...p, name: e.target.value }))} className={inputCls} required /></div>
+              <div>
+                <label className="block font-semibold mb-1">Jenis Paket *</label>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {[["Membership", "Membership", "Tier, nominal & masa berlaku tetap"], ["Deposit", "Deposit", "Saldo saja tanpa tier & masa berlaku, nominal diisi saat dibuat (berbayar / gratis)"]].map(([v, label, hint]) => (
+                    <button key={v} type="button" onClick={() => setFormData((p) => ({ ...p, package_kind: v }))} className={cn("rounded-xl border px-3 py-2 text-left", formData.package_kind === v ? "border-[#5f1340] bg-[#5f1340]/5" : "border-slate-200")}>
+                      <span className="block text-xs font-bold text-slate-800">{label}</span>
+                      <span className="block text-[10px] leading-snug text-slate-500">{hint}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {formData.package_kind === "Deposit" && (
+                <div>
+                  <label className="block font-semibold mb-1">Pembayaran Deposit *</label>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {[[1, "Berbayar", "Customer bayar (metode + bukti), saldo langsung masuk"], [0, "Gratis", "Kompensasi / Partnership / KOL — perlu ACC admin"]].map(([v, label, hint]) => (
+                      <button key={v} type="button" onClick={() => setFormData((p) => ({ ...p, is_paid_deposit: v }))} className={cn("rounded-xl border px-3 py-2 text-left", Number(formData.is_paid_deposit) === v ? "border-[#5f1340] bg-[#5f1340]/5" : "border-slate-200")}>
+                        <span className="block text-xs font-bold text-slate-800">{label}</span>
+                        <span className="block text-[10px] leading-snug text-slate-500">{hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {formData.package_kind !== "Deposit" && (<>
               <div className="grid grid-cols-2 gap-3">
                 <div><label className="block font-semibold mb-1">Tier Paket *</label><select value={formData.tier} onChange={(e) => setFormData((p) => ({ ...p, tier: e.target.value }))} className={inputCls}><option value="KOL">KOL</option><option value="Gold">Gold</option><option value="Platinum">Platinum</option><option value="Diamond">Diamond</option></select></div>
                 <div><label className="block font-semibold mb-1">Masa Berlaku (Hari)</label><input type="number" min="1" value={formData.validity_days} onChange={(e) => setFormData((p) => ({ ...p, validity_days: e.target.value }))} className={inputCls} /></div>
               </div>
-              <div><label className="block font-semibold mb-1">Outlet</label><select value={formData.outlet_id ?? ""} onChange={(e) => setFormData((p) => ({ ...p, outlet_id: e.target.value }))} className={inputCls}><option value="">Paket umum (semua outlet)</option>{outlets.map((o) => <option key={o.id} value={o.id}>Khusus {o.name}</option>)}</select><p className="mt-1 text-[10px] text-slate-400">Paket khusus outlet &amp; paket KOL tidak mendapat bonus saldo.</p></div>
+              </>)}
+              <div>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="block font-semibold">Outlet</label>
+                  {(formData.outlet_ids || []).length > 0 && (
+                    <button type="button" onClick={() => setFormData((p) => ({ ...p, outlet_ids: [] }))} className="text-[10px] font-bold text-[#5f1340]">Jadikan paket umum</button>
+                  )}
+                </div>
+                <div className={cn("rounded-xl border p-2", (formData.outlet_ids || []).length ? "border-slate-200" : "border-emerald-200 bg-emerald-50/40")}>
+                  <p className="px-1 pb-1.5 text-[10px] font-semibold text-slate-500">
+                    {(formData.outlet_ids || []).length
+                      ? `Khusus ${(formData.outlet_ids || []).length} outlet`
+                      : "Tidak ada yang dicentang = paket umum (semua outlet)"}
+                  </p>
+                  <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                    {outlets.map((o) => {
+                      const on = (formData.outlet_ids || []).map(Number).includes(Number(o.id));
+                      return (
+                        <label key={o.id} className={cn("flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2", on ? "border-[#5f1340]/40 bg-[#5f1340]/5" : "border-slate-200 bg-white")}>
+                          <input
+                            type="checkbox"
+                            checked={on}
+                            onChange={() => setFormData((p) => {
+                              const cur = (p.outlet_ids || []).map(Number);
+                              return { ...p, outlet_ids: on ? cur.filter((x) => x !== Number(o.id)) : [...cur, Number(o.id)] };
+                            })}
+                            className="h-4 w-4 accent-[#5f1340]"
+                          />
+                          <span className="truncate text-xs font-semibold text-slate-700">{o.name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+                <p className="mt-1 text-[10px] text-slate-400">{formData.package_kind === "Deposit" ? "Paket umum = bisa diajukan di semua outlet; dicentang = hanya di outlet-outlet itu." : "Paket khusus outlet tidak mendapat bonus saldo & menggantikan paket umum dengan tier yang sama di outlet itu."}</p>
+              </div>
+              {formData.package_kind !== "Deposit" && (
               <div><label className="block font-semibold mb-1">Nominal Top Up (Rp) *</label><input type="number" min="0" value={formData.top_up_amount} onChange={(e) => setFormData((p) => ({ ...p, top_up_amount: e.target.value }))} className={inputCls} required /></div>
+              )}
               <div><label className="block font-semibold mb-1">Deskripsi</label><textarea rows={2} value={formData.description} onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))} className={inputCls} /></div>
               <div><label className="block font-semibold mb-1">Status</label><select value={formData.is_active} onChange={(e) => setFormData((p) => ({ ...p, is_active: Number(e.target.value) }))} className={inputCls}><option value={1}>Aktif</option><option value={0}>Nonaktif</option></select></div>
-              <div className="flex justify-end gap-2 pt-3 border-t">
+              </div>
+              <div className="flex shrink-0 justify-end gap-2 border-t bg-white px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 <button type="button" onClick={() => setModalOpen(false)} className="rounded-xl border px-4 py-2 font-semibold text-slate-600">Batal</button>
                 <button type="submit" disabled={submitting} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#5f1340] to-[#4a0d31] px-4 py-2 font-semibold text-white disabled:opacity-50">{submitting && <HiOutlineArrowPath className="h-3.5 w-3.5 animate-spin" />}Simpan</button>
               </div>

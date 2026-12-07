@@ -12,6 +12,7 @@ import {
   HiOutlineAdjustmentsHorizontal,
   HiOutlinePaperClip,
   HiOutlinePhone,
+  HiOutlinePlus,
 } from "react-icons/hi2";
 import { api } from "../../../../lib/api";
 import useLiveRefresh from "../../hooks/useLiveRefresh";
@@ -19,7 +20,8 @@ import PageHero from "../PageHero";
 import CutoffPeriodFilter from "../CutoffPeriodFilter";
 import useCutoffPeriod from "../../hooks/useCutoffPeriod";
 import { fmtDateShort, FILTER_SECTION, TABLE_SECTION } from "../../utils/hrisUtils";
-import { ProofLink } from "./proofLink";
+import { ProofLink } from "../Transaction/proofLink";
+import AddMemberModal from "./AddMemberModal";
 
 const PAGE_SIZE_OPTIONS = [25, 50, 100, "all"];
 
@@ -248,11 +250,18 @@ export default function Membership() {
   const [outlets, setOutlets] = useState([]);
   const [packages, setPackages] = useState([]);
   const [selected, setSelected] = useState(null);
+  // Tambah member dari SuperApp (sama seperti Aktivasi Member di POS)
+  const [addOpen, setAddOpen] = useState(false);
+  const [toast, setToast] = useState(null);
+  const showToast = (type, message) => {
+    setToast({ type, message });
+    window.setTimeout(() => setToast(null), 3500);
+  };
   const reqIdRef = useRef(0);
 
   useEffect(() => {
     Promise.all([api("/waschen/outlets"), api("/waschen/membership-packages?isActive=1")])
-      .then(([o, p]) => { setOutlets(o.data || []); setPackages(p.data || []); })
+      .then(([o, p]) => { setOutlets(o.data || []); setPackages((p.data || []).filter((x) => x.package_kind !== "Deposit")); })
       .catch(() => { /* filter opsional */ });
   }, []);
 
@@ -316,14 +325,29 @@ export default function Membership() {
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-[90rem] mx-auto">
+      {toast && (
+        <div className={cn("fixed right-4 top-4 z-[200] rounded-xl px-4 py-2.5 text-xs font-semibold shadow-lg", toast.type === "error" ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700")}>{toast.message}</div>
+      )}
       <PageHero>
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">Data Membership</h1>
-          <p className="mt-3 text-sm leading-6 text-white/75 sm:text-base">
-            Pantau member Waschen: masa berlaku, paket, dan riwayat top-up
-          </p>
+        <div className="flex w-full flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">Data Membership</h1>
+            <p className="mt-3 text-sm leading-6 text-white/75 sm:text-base">
+              Pantau member Waschen: masa berlaku, paket, dan riwayat top-up
+            </p>
+          </div>
+          <button type="button" onClick={() => setAddOpen(true)} className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-[#5f1340] hover:bg-white/90 sm:self-auto">
+            <HiOutlinePlus className="h-4 w-4" /> Tambah Member
+          </button>
         </div>
       </PageHero>
+      <AddMemberModal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        onDone={() => { setAddOpen(false); load(); }}
+        outlets={outlets}
+        showToast={showToast}
+      />
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
         {statCards.map((s) => (

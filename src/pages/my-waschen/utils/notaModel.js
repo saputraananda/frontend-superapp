@@ -133,13 +133,22 @@ function pushItemExtras(rows, item, withPrice) {
 }
 
 const DC_TAG = '(DC)';
+const CLEANOX_TAG = '(Cleanox)';
 
-/** Teks item dibungkus; jika item DC, akhiran "(DC)" saja yang dicetak bold */
+/** Label per item di belakang nama: "(DC)" dan/atau "(Cleanox)", dicetak bold */
+function itemTags(item) {
+  return [item?.isDryClean && DC_TAG, item?.isCleanox && CLEANOX_TAG].filter(Boolean).join(' ');
+}
+
+/** Teks item dibungkus; akhiran label ("(DC)", "(Cleanox)") saja yang dicetak bold */
 function pushItemText(rows, text, item) {
-  const lines = wrapNotaText(item?.isDryClean ? `${text} ${DC_TAG}` : text);
-  lines.forEach((l, i) => {
-    const isLast = i === lines.length - 1;
-    rows.push(T(l, isLast && item?.isDryClean ? { boldTail: DC_TAG } : {}));
+  const tags = itemTags(item);
+  const lines = wrapNotaText(tags ? `${text} ${tags}` : text);
+  // Label bisa terbungkus ke baris berikutnya → tebalkan akhiran label di baris mana pun
+  const tails = [tags, item?.isCleanox && CLEANOX_TAG, item?.isDryClean && DC_TAG].filter(Boolean);
+  lines.forEach((l) => {
+    const tail = tags ? tails.find((t) => l.endsWith(t)) : null;
+    rows.push(T(l, tail ? { boldTail: tail } : {}));
   });
 }
 
@@ -206,7 +215,7 @@ export function buildInternalNotaModel(receipt, settings) {
     rows.push(T(`Parfum : ${receipt.perfume && receipt.perfume !== '-' ? receipt.perfume : '-'}`));
   }
   if (on(settings, 'show_notes') && receipt.generalNotes && receipt.generalNotes !== '-') {
-    wrapNotaText(String(receipt.generalNotes)).forEach((l) => rows.push(T(l)));
+    wrapNotaText(`Catatan : ${String(receipt.generalNotes).trim()}`).forEach((l) => rows.push(T(l)));
   }
 
   rows.push({ type: 'dash' });
@@ -269,6 +278,10 @@ export function buildCustomerNotaModel(receipt, settings) {
   if (on(settings, 'show_customer_address')) {
     if (hasAddr) wrapNotaText(`Alamat : ${addr}`).forEach((l) => rows.push(T(l)));
     else rows.push(T('Alamat Konsumen Kosong'));
+  }
+  // Catatan nota (special_notes) juga tampil di nota customer
+  if (on(settings, 'show_notes') && receipt.generalNotes && String(receipt.generalNotes).trim() !== '-') {
+    wrapNotaText(`Catatan : ${String(receipt.generalNotes).trim()}`).forEach((l) => rows.push(T(l)));
   }
 
   rows.push({ type: 'dash' });

@@ -27,7 +27,7 @@ import PageHero from "../PageHero";
 import CutoffPeriodFilter from "../CutoffPeriodFilter";
 import useCutoffPeriod from "../../hooks/useCutoffPeriod";
 import { fmtDateShort, FILTER_SECTION, TABLE_SECTION } from "../../utils/hrisUtils";
-import { ProofLink } from "./proofLink";
+import { ProofLink } from "../Transaction/proofLink";
 
 const PAGE_SIZE = 50;
 
@@ -267,7 +267,10 @@ function CustomerTransactions({ customerId, onOpenNota }) {
                   </p>
                   {(r.created_by_name || r.settled_by_name) && (
                     <p className="text-[10px] text-slate-400">
-                      Dibuat: {r.created_by_name || "—"} · Lunas: {r.settled_by_name || "—"}
+                      Dibuat: {r.created_by_name || "—"} ·{" "}
+                      {r.payment_status === "Lunas"
+                        ? `Lunas: ${r.settled_by_name || (r.source === "SMARTLINK" ? "di Smartlink" : "—")}`
+                        : r.payment_status === "DP" ? "Baru DP" : "Belum dibayar"}
                     </p>
                   )}
                 </td>

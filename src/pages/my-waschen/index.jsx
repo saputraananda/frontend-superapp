@@ -29,6 +29,7 @@ import {
   HiOutlinePrinter,
   HiOutlineArchiveBox,
   HiOutlineChartBarSquare,
+  HiOutlinePresentationChartLine,
   HiOutlineCalendarDays,
   HiOutlineClock,
   HiOutlineClipboardDocumentCheck,
@@ -63,6 +64,32 @@ function readStoredSidebarWidth() {
 }
 
 const MENU_SECTIONS = [
+  {
+    id: "dashboard",
+    label: "Dashboard",
+    icon: HiOutlineChartBarSquare,
+    items: [
+      {
+        to: "/my-waschen",
+        icon: HiOutlinePresentationChartLine,
+        label: "Revenue",
+        description: "Tren revenue & performa per outlet",
+        end: true,
+      },
+      {
+        to: "/my-waschen/dashboard/piutang",
+        icon: HiOutlineBanknotes,
+        label: "Piutang",
+        description: "Nota belum lunas & umur piutang",
+      },
+      {
+        to: "/my-waschen/dashboard/operasional",
+        icon: HiOutlineClipboardDocumentCheck,
+        label: "Operasional",
+        description: "Kg, nota, pengerjaan, komplain & petty cash",
+      },
+    ],
+  },
   {
     id: "hris",
     label: "HRIS",
@@ -124,25 +151,6 @@ const MENU_SECTIONS = [
     icon: HiOutlineReceiptPercent,
     items: [
       {
-        to: "/my-waschen",
-        icon: HiOutlineSquares2X2,
-        label: "Dashboard",
-        description: "Ringkasan & statistik bisnis",
-        end: true,
-      },
-      {
-        to: "/my-waschen/customers",
-        icon: HiOutlineUserGroup,
-        label: "Data Customer",
-        description: "Database pelanggan & membership",
-      },
-      {
-        to: "/my-waschen/memberships",
-        icon: HiOutlineTicket,
-        label: "Data Membership",
-        description: "Member aktif, berakhir & top-up",
-      },
-      {
         to: "/my-waschen/transactions",
         icon: HiOutlineClipboardDocumentList,
         label: "Riwayat Transaksi",
@@ -165,6 +173,31 @@ const MENU_SECTIONS = [
         icon: HiOutlineBanknotes,
         label: "Petty Cash",
         description: "Approval pengajuan kas laci outlet",
+      },
+    ],
+  },
+  {
+    id: "customers",
+    label: "Customers",
+    icon: HiOutlineUserGroup,
+    items: [
+      {
+        to: "/my-waschen/customers",
+        icon: HiOutlineUserGroup,
+        label: "Data Customer",
+        description: "Database pelanggan & membership",
+      },
+      {
+        to: "/my-waschen/memberships",
+        icon: HiOutlineTicket,
+        label: "Data Membership",
+        description: "Member aktif, berakhir & top-up",
+      },
+      {
+        to: "/my-waschen/deposits",
+        icon: HiOutlineWallet,
+        label: "Data Deposit",
+        description: "Saldo Kompensasi, Partnership & KOL + ACC",
       },
     ],
   },

@@ -130,7 +130,9 @@ import MasterAgingServices from "./pages/cleanox-management/components/MasterAgi
 import CrossSellWaschenCleanox from "./pages/cleanox-management/components/CrossSellWaschenCleanox";
 import EmployeeCleanoxDetail from "./pages/cleanox-management/components/[id]";
 import MyWaschen from "./pages/my-waschen";
-import DashboardPage from "./pages/my-waschen/components/Transaction/DashboardPage";
+import RevenueDashboard from "./pages/my-waschen/components/Dashboard/RevenueDashboard";
+import ReceivablesDashboard from "./pages/my-waschen/components/Dashboard/ReceivablesDashboard";
+import OperationalDashboard from "./pages/my-waschen/components/Dashboard/OperationalDashboard";
 import EmployeeWaschen from "./pages/my-waschen/components/HRIS/EmployeeWaschen";
 import EmployeeWaschenDetail from "./pages/my-waschen/components/HRIS/[id]";
 import CategoryServices from "./pages/my-waschen/components/MasterData/CategoryServices";
@@ -140,8 +142,8 @@ import ParfumeMaster from "./pages/my-waschen/components/MasterData/Parfume";
 import ItemKgMaster from "./pages/my-waschen/components/MasterData/ItemKg";
 import MembershipPackage from "./pages/my-waschen/components/MasterData/MembershipPackage";
 import UnitMaster from "./pages/my-waschen/components/MasterData/Unit";
-import CustomerPage from "./pages/my-waschen/components/Transaction/Customer";
-import MembershipPage from "./pages/my-waschen/components/Transaction/Membership";
+import CustomerPage from "./pages/my-waschen/components/Customers/Customer";
+import MembershipPage from "./pages/my-waschen/components/Customers/Membership";
 import PaymentMethodMaster from "./pages/my-waschen/components/MasterData/PaymentMethod";
 import PettyCashCategoryMaster from "./pages/my-waschen/components/MasterData/PettyCashCategory";
 import PromoMaster from "./pages/my-waschen/components/MasterData/Promo";
@@ -154,6 +156,7 @@ import OutletWaschenMaster from "./pages/my-waschen/components/MasterData/Outlet
 import HistoryTransactionPage from "./pages/my-waschen/components/Transaction/History";
 import DetailTransactionPage from "./pages/my-waschen/components/Transaction/DetailTransaction";
 import PettyCashPage from "./pages/my-waschen/components/Transaction/PettyCash";
+import DepositDataPage from "./pages/my-waschen/components/Customers/DepositData";
 import DailyReportPage from "./pages/my-waschen/components/Transaction/DailyReport";
 import CashDepositPage from "./pages/my-waschen/components/Transaction/CashDeposit";
 import NotaSettings from "./pages/my-waschen/components/MasterData/NotaSettings";
@@ -703,7 +706,10 @@ export default function App() {
             </ProtectedRoute>
           }
         >
-          <Route path="/my-waschen" element={<DashboardPage />} />
+          <Route path="/my-waschen" element={<RevenueDashboard />} />
+          <Route path="/my-waschen/dashboard/revenue" element={<Navigate to="/my-waschen" replace />} />
+          <Route path="/my-waschen/dashboard/piutang" element={<ReceivablesDashboard />} />
+          <Route path="/my-waschen/dashboard/operasional" element={<OperationalDashboard />} />
           <Route path="/my-waschen/employees" element={<EmployeeWaschen />} />
           <Route path="/my-waschen/employees/:id" element={<EmployeeWaschenDetail />} />
           <Route path="/my-waschen/hris/absensi" element={<AbsensiWaschen />} />
@@ -744,6 +750,8 @@ export default function App() {
           <Route path="/my-waschen/daily-report" element={<DailyReportPage />} />
           <Route path="/my-waschen/cash-deposit" element={<CashDepositPage />} />
           <Route path="/my-waschen/petty-cash" element={<PettyCashPage />} />
+          <Route path="/my-waschen/deposits" element={<DepositDataPage />} />
+          <Route path="/my-waschen/deposit-requests" element={<DepositDataPage />} />
           <Route path="/my-waschen/master/nota-settings" element={<NotaSettings />} />
           <Route path="/my-waschen/master/day-off-policy" element={<DayOffPolicyMaster />} />
           <Route path="/my-waschen/master/absen-shift" element={<MasterAbsenShift />} />

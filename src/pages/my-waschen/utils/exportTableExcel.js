@@ -7,6 +7,7 @@ import { saveAs } from "file-saver";
  * columns: [{ header, key | value(row), width, type: 'text' | 'money' | 'number' | 'datetime' | 'date', align }]
  * filters: [["Periode", "1 Nov – 25 Nov 2026"], ["Outlet", "Semua"]] → ditulis di bawah judul
  * totals:  { [key]: number } → baris TOTAL di bawah (untuk kolom money/number)
+ * extraSheets: [{ sheetName, title, filters, columns, rows, totals }] → sheet tambahan (mis. "Detail")
  */
 const MAROON = "FF5F1340";
 const CREAM = "FFF8F4F7";
@@ -39,9 +40,7 @@ function safeName(s) {
   return String(s || "export").replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, "_").slice(0, 120);
 }
 
-export async function exportTableExcel({ title, sheetName = "Data", fileName, filters = [], columns, rows, totals = null }) {
-  const wb = new ExcelJS.Workbook();
-  wb.creator = "Waschen Alora";
+function addTableSheet(wb, { title, sheetName = "Data", filters = [], columns, rows, totals = null }) {
   const ws = wb.addWorksheet(sheetName.slice(0, 31), {
     views: [{ state: "frozen", ySplit: 3 + filters.length + 1, showGridLines: false }],
     pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 },
@@ -132,6 +131,13 @@ export async function exportTableExcel({ title, sheetName = "Data", fileName, fi
   }
 
   ws.autoFilter = { from: { row: headerRow, column: 1 }, to: { row: headerRow, column: lastCol } };
+}
+
+export async function exportTableExcel({ title, sheetName = "Data", fileName, filters = [], columns, rows, totals = null, extraSheets = [] }) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Waschen Alora";
+  addTableSheet(wb, { title, sheetName, filters, columns, rows, totals });
+  extraSheets.forEach((sh) => addTableSheet(wb, { filters, ...sh }));
 
   const buf = await wb.xlsx.writeBuffer();
   saveAs(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${safeName(fileName || title)}.xlsx`);
