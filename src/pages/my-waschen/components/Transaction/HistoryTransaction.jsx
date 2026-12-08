@@ -151,11 +151,11 @@ function TransactionMobileCard({ row, printingId, onOpen, onPay, onPrint, onDele
       </div>
       <div className="grid grid-cols-1 gap-1.5 text-xs">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-slate-400 shrink-0">Tgl Nota Dibuat</span>
+          <span className="text-slate-400 shrink-0">Nota Dibuat</span>
           <span className="text-slate-700 text-right">{fmtDateTime(row.orderDate) || "—"}</span>
         </div>
         <div className="flex items-center justify-between gap-2">
-          <span className="text-slate-400 shrink-0">Tgl Nota Dilunasi</span>
+          <span className="text-slate-400 shrink-0">Nota Dilunasi</span>
           <span className="text-slate-700 text-right">{fmtDateTime(settledDate(row)) || "—"}</span>
         </div>
         <div className="flex items-center justify-between gap-2">
@@ -270,6 +270,8 @@ export default function HistoryTransaction({
     setTimeout(() => setToast(null), 3200);
   };
 
+  // Filter & urutan tanggal: "created" = Nota Dibuat, "settled" = Nota Dilunasi
+  const [dateBy, setDateBy] = useState(saved.dateBy === "settled" ? "settled" : "created");
   const [page, setPage] = useState(saved.page ?? 1);
   const [pageSize, setPageSize] = useState(saved.pageSize ?? 50);
   const [total, setTotal] = useState(0);
@@ -277,7 +279,7 @@ export default function HistoryTransaction({
   const reqIdRef = useRef(0);
 
   // Filter berubah → kembali ke halaman 1 (bukan saat mount / pemulihan dari halaman detail)
-  const filterKey = JSON.stringify([debouncedSearch, outletId, useDateFilter && cutoff.dateFrom, useDateFilter && cutoff.dateTo, paymentStatus, workTab, pageSize]);
+  const filterKey = JSON.stringify([debouncedSearch, outletId, useDateFilter && cutoff.dateFrom, useDateFilter && cutoff.dateTo, paymentStatus, workTab, pageSize, dateBy]);
   const prevFilterKey = useRef(filterKey);
   useEffect(() => {
     if (prevFilterKey.current === filterKey) return;
@@ -286,12 +288,17 @@ export default function HistoryTransaction({
   }, [filterKey]);
 
   const openDetail = (id) => {
-    rememberPage(memoryKey, { search, allPeriods, outletId, paymentStatus, workTab, page, pageSize, cutoff: cutoff.snapshot() });
+    rememberPage(memoryKey, { search, allPeriods, outletId, paymentStatus, workTab, page, pageSize, dateBy, cutoff: cutoff.snapshot() });
     navigate(`/my-waschen/transactions/${id}`);
   };
   useRestoreScroll(saved.scroll, !loading, rows.length);
 
+  // Muat yang diminta pengguna (cari / filter / halaman) sedang berjalan → refresh otomatis ditunda,
+  // supaya tidak membatalkan hasilnya dan "Memuat data..." tidak menggantung.
+  const userLoadRef = useRef(0);
   const load = useCallback(async (silent = false) => {
+    if (silent && userLoadRef.current > 0) return;
+    if (!silent) userLoadRef.current += 1;
     if (!silent) setLoading(true);
     if (!silent) setError("");
     const reqId = ++reqIdRef.current;
@@ -303,6 +310,7 @@ export default function HistoryTransaction({
       if (useDateFilter && cutoff.dateFrom) qs.set("dateFrom", cutoff.dateFrom);
       if (useDateFilter && cutoff.dateTo) qs.set("dateTo", cutoff.dateTo);
       if (paymentStatus && paymentStatus !== "Semua") qs.set("paymentStatus", paymentStatus);
+      if (dateBy === "settled") qs.set("dateBy", "settled");
       const res = await api(`/waschen/transactions?${qs}`);
       if (reqId !== reqIdRef.current) return; // respons usang (filter/halaman sudah berganti)
       setRows(res.data || []);
@@ -314,14 +322,16 @@ export default function HistoryTransaction({
       setRows([]);
       setTotal(0);
     } finally {
+      if (!silent) userLoadRef.current -= 1;
       if (!silent && reqId === reqIdRef.current) setLoading(false);
     }
-  }, [debouncedSearch, useDateFilter, outletId, cutoff.dateFrom, cutoff.dateTo, paymentStatus, workTab, page, pageSize]);
+  }, [debouncedSearch, useDateFilter, outletId, cutoff.dateFrom, cutoff.dateTo, paymentStatus, workTab, page, pageSize, dateBy]);
 
   useEffect(() => {
     load();
   }, [load]);
-  useLiveRefresh(() => load(true));
+  // Daftar nota diperbarui diam-diam tiap 30 detik (dulu 5 detik → membebani database)
+  useLiveRefresh(() => load(true), 30000);
 
   /** Download Excel: semua halaman dengan filter yang sedang aktif. */
   const downloadExcel = async () => {
@@ -334,6 +344,7 @@ export default function HistoryTransaction({
       if (useDateFilter && cutoff.dateFrom) base.set("dateFrom", cutoff.dateFrom);
       if (useDateFilter && cutoff.dateTo) base.set("dateTo", cutoff.dateTo);
       if (paymentStatus && paymentStatus !== "Semua") base.set("paymentStatus", paymentStatus);
+      if (dateBy === "settled") base.set("dateBy", "settled");
 
       const all = [];
       for (let pg = 1; pg <= 200; pg += 1) {
@@ -408,7 +419,7 @@ export default function HistoryTransaction({
         sheetName: "Transaksi",
         fileName: `Transaksi_${outletName}_${useDateFilter ? `${cutoff.dateFrom}_${cutoff.dateTo}` : "semua-periode"}`,
         filters: [
-          ["Periode", useDateFilter ? periodLabel(cutoff.dateFrom, cutoff.dateTo) : "Semua periode"],
+          ["Periode", `${useDateFilter ? periodLabel(cutoff.dateFrom, cutoff.dateTo) : "Semua periode"} (berdasarkan ${dateBy === "settled" ? "tanggal nota dilunasi" : "tanggal nota dibuat"})`],
           ["Outlet", outletName],
           ["Status bayar", paymentStatus],
           ["Status pengerjaan", workTab],
@@ -661,14 +672,41 @@ export default function HistoryTransaction({
             {exporting ? "Mengunduh..." : "Download Excel"}
           </button>
         </div>
-        <CutoffPeriodFilter
-          cutoff={cutoff}
-          variant="compact"
-          allowAll
-          showAll={allPeriods}
-          onShowAllChange={setAllPeriods}
-          allLabel="Semua Periode"
-        />
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+          <div
+            role="group"
+            aria-label="Periode & urutan berdasarkan tanggal"
+            className="grid shrink-0 grid-cols-2 overflow-hidden rounded-xl border border-slate-200 bg-white text-xs font-semibold sm:inline-grid"
+          >
+            {[["created", "Nota Dibuat"], ["settled", "Nota Dilunasi"]].map(([key, label], i) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={dateBy === key}
+                onClick={() => setDateBy(key)}
+                title={key === "settled" ? "Periode & urutan berdasarkan tanggal pelunasan" : "Periode & urutan berdasarkan tanggal buat nota"}
+                className={cn(
+                  "whitespace-nowrap px-3.5 py-2.5 transition",
+                  i > 0 && "border-l border-slate-200",
+                  dateBy === key ? "bg-[#5f1340] text-white" : "text-slate-600 hover:bg-slate-50",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="min-w-0 flex-1">
+            <CutoffPeriodFilter
+              cutoff={cutoff}
+              variant="compact"
+              allowAll
+              showAll={allPeriods}
+              onShowAllChange={setAllPeriods}
+              allLabel="Semua Periode"
+              showPeriodBadge={!allPeriods}
+            />
+          </div>
+        </div>
         {searchAllPeriods && !allPeriods && (
           <p className="rounded-lg bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-800">
             Pencarian mencakup semua periode — filter tanggal diabaikan selama mencari.
@@ -707,8 +745,8 @@ export default function HistoryTransaction({
           <thead className="border-b border-slate-100 bg-slate-50/80 text-[10px] uppercase tracking-wider text-slate-500">
             <tr>
               <th className="px-4 py-3 font-semibold">No. Nota</th>
-              <th className="px-4 py-3 font-semibold whitespace-nowrap">Tgl Nota Dibuat</th>
-              <th className="px-4 py-3 font-semibold whitespace-nowrap">Tgl Nota Dilunasi</th>
+              <th className="px-4 py-3 font-semibold whitespace-nowrap">Nota Dibuat</th>
+              <th className="px-4 py-3 font-semibold whitespace-nowrap">Nota Dilunasi</th>
               <th className="px-4 py-3 font-semibold">Pelanggan</th>
               <th className="px-4 py-3 font-semibold">WhatsApp</th>
               <th className="px-4 py-3 font-semibold text-center">Status</th>

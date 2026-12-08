@@ -349,6 +349,17 @@ function ShiftCard({ s, copied, onCopy, onEdit }) {
           <Tile label="Revenue non tunai" value={fmtIDR(s.revenueNonTunai)} hint="QRIS, transfer, debit, saldo member/deposit" tone="soft" />
           <Tile label="Revenue total" value={fmtIDR(s.revenueTotal)} tone="brand" />
         </div>
+        {(n(s.backdateCashIn) > 0 || n(s.backdateCashOut) > 0) && (
+          <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+            {n(s.backdateCashIn) > 0 && (
+              <>Ada pelunasan <strong>tunai backdate {fmtIDR(s.backdateCashIn)}</strong> yang diinput di shift ini — revenue-nya masuk tanggal sebelumnya, tetapi uangnya di laci shift ini dan wajib disetor. </>
+            )}
+            {n(s.backdateCashOut) > 0 && (
+              <>Revenue tunai shift ini termasuk <strong>tunai backdate {fmtIDR(s.backdateCashOut)}</strong> yang uangnya disetor di shift hari input. </>
+            )}
+            Tunai yang disetor: <strong>{fmtIDR(s.cashTunai)}</strong>.
+          </p>
+        )}
         {n(s.revenueNonRevenue) > 0 && (
           <p className="mt-2 rounded-xl border border-cyan-200 bg-cyan-50 px-3 py-2 text-[11px] text-cyan-900">
             Potong Saldo Kompensasi/Partnership/KOL <strong>{fmtIDR(s.revenueNonRevenue)}</strong> — bukan revenue, tetap tanggung jawab shift ini (notanya ada di daftar transaksi).

@@ -1292,6 +1292,47 @@ export default function DetailTransaction() {
                   </div>
                 </div>
               )}
+              {paymentLogs
+                .filter((l, i, arr) => l.batch_no && l.log_type !== "Dibatalkan" && arr.findIndex((x) => x.batch_no === l.batch_no) === i)
+                .map((log) => {
+                  const others = (log.batch_notas || []).filter((n) => !n.is_self);
+                  return (
+                    <div key={`batch-${log.id}`} className="mb-3 rounded-xl border border-[#5f1340]/25 bg-[#5f1340]/[0.04] p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-[#5f1340]">Pelunasan Gabungan</span>
+                        <span className="text-[10px] font-bold text-slate-500">#{log.batch_no}</span>
+                      </div>
+                      <p className="mt-1 text-xs font-bold leading-snug text-slate-800">
+                        Nota ini {log.log_type === "DP" ? "dibayar" : "Lunas"} dengan Pelunasan Gabungan bersama{" "}
+                        {others.length ? others.map((n, i) => (
+                          <span key={n.transaction_id}>
+                            {i > 0 && (i === others.length - 1 ? " dan " : ", ")}
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/my-waschen/transactions/${encodeURIComponent(n.order_no)}`, { state: location.state })}
+                              className="font-black text-[#5f1340] underline underline-offset-2 hover:text-[#4a0f32]"
+                            >
+                              {n.order_no}
+                            </button>
+                          </span>
+                        )) : "nota lain"}
+                        .
+                      </p>
+                      <div className="mt-2 space-y-0.5 text-[11px] text-slate-600">
+                        {(log.batch_notas || []).map((n) => (
+                          <div key={n.transaction_id} className="flex justify-between gap-2">
+                            <span className={n.is_self ? "font-black text-slate-800" : ""}>{n.order_no}{n.is_self ? " (nota ini)" : ""}</span>
+                            <span className="font-bold tabular-nums">{fmtIDR(n.allocated_amount)}</span>
+                          </div>
+                        ))}
+                        <div className="flex justify-between gap-2 border-t border-[#5f1340]/15 pt-1 font-black text-[#5f1340]">
+                          <span>Total dibayar{log.payment_method ? ` · ${log.payment_method}` : ""}</span>
+                          <span className="tabular-nums">{fmtIDR(log.batch_total)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               {proofGallery.length > 0 && (
                 <div className="mb-3">
                   <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Bukti pembayaran ({proofGallery.length})</p>
@@ -1333,7 +1374,10 @@ export default function DetailTransaction() {
                       <li key={log.id || `${log.log_type}-${log.created_at}`} className="relative">
                         <span className={cn("absolute -left-[22px] top-1 h-3 w-3 rounded-full border-2 border-white", voided ? "bg-slate-300" : isPay ? "bg-emerald-500" : "bg-amber-400")} />
                         <div className="flex items-baseline justify-between gap-2">
-                          <p className={cn("text-xs font-bold", voided ? "text-slate-400" : "text-slate-800")}>{voided ? "Pembayaran Dibatalkan" : log.log_type || "Bayar"}</p>
+                          <p className={cn("text-xs font-bold", voided ? "text-slate-400" : "text-slate-800")}>
+                            {voided ? "Pembayaran Dibatalkan" : log.log_type || "Bayar"}
+                            {log.batch_no && <span className="ml-1.5 rounded bg-[#5f1340]/10 px-1.5 py-px text-[9px] font-black text-[#5f1340]">Gabungan</span>}
+                          </p>
                           <p className={cn("text-xs font-bold tabular-nums", voided ? "text-slate-400 line-through" : isPay ? "text-emerald-700" : "text-slate-400")}>{fmtIDR(log.amount)}</p>
                         </div>
                         <p className="text-[11px] text-slate-500">

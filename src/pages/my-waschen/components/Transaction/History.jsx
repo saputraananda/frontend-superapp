@@ -62,7 +62,8 @@ export default function History() {
       });
   }, [applyMeta]);
 
-  useLiveRefresh(loadMeta);
+  // Angka tab (6 hitungan atas semua nota) cukup diperbarui tiap 30 detik
+  useLiveRefresh(loadMeta, 30000);
 
   // Load sekali saat mount via event-style kickoff (bukan sync setState di effect body)
   if (!metaReady) {
