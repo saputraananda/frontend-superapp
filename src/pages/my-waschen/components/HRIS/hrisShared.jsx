@@ -9,6 +9,7 @@ import {
   HiOutlineArrowDownTray,
   HiOutlineMapPin,
 } from "react-icons/hi2";
+import { ZoomViewer } from "../../../../components/ImageZoom";
 import {
   cn,
   fmtDateShort,
@@ -106,15 +107,15 @@ export function PhotoViewerModal({ open, url, label, onClose, closeOnBackdrop = 
   if (!open || !url) return null;
   const isImage = /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(url);
   const isPdf = /\.pdf(\?|$)/i.test(url);
+  // Gambar langsung ke penampil zoom (roda mouse / pinch / tombol + −), tanpa klik kedua
+  if (isImage) return <ZoomViewer src={url} alt={label || "Preview"} title={label} onClose={onClose} />;
   return createPortal(
     <div data-modal-root className="fixed inset-0 z-[120] flex items-center justify-center overflow-hidden overscroll-none bg-slate-900/75 p-4 backdrop-blur-sm" onClick={closeOnBackdrop ? onClose : undefined}>
       <div className="relative inline-flex max-w-[94vw]" onClick={(e) => e.stopPropagation()}>
         <button type="button" onClick={onClose} className="absolute right-3 top-3 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-slate-600 shadow-md">
           <HiOutlineXMark className="h-5 w-5" />
         </button>
-        {isImage ? (
-          <img src={url} alt={label || "Preview"} className="max-h-[84vh] w-auto max-w-[94vw] rounded-2xl object-contain shadow-2xl" />
-        ) : isPdf ? (
+        {isPdf ? (
           // PDF ditampilkan di modal (bukan tab baru)
           <iframe title={label || "Dokumen"} src={url} className="h-[84vh] w-[min(94vw,820px)] rounded-2xl bg-white shadow-2xl" />
         ) : (
