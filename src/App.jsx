@@ -201,6 +201,7 @@ import PersonalTaskList from "./pages/project-management-v2/pages/MyTasks/Person
 import Workspaces from "./pages/project-management-v2/pages/Workspaces/Workspaces";
 import WorkspaceDetail from "./pages/project-management-v2/pages/Workspaces/WorkspaceDetail";
 import PersonalChat from "./pages/project-management-v2/pages/DirectMessages/PersonalChat";
+import ImageZoomRoot from "./components/ImageZoom.jsx";
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -284,6 +285,8 @@ export default function App() {
 
   return (
     <BrowserRouter>
+      {/* Klik gambar besar di modal / pratinjau mana pun → penampil zoom */}
+      <ImageZoomRoot />
       <Routes>
         {/* ── Master Data SuperApp ── */}
         <Route
