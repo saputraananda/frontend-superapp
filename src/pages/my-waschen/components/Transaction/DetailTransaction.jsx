@@ -808,6 +808,17 @@ export default function DetailTransaction() {
   const order = data?.order;
   const items = useMemo(() => data?.items || [], [data]);
   const paymentLogs = data?.paymentLogs || [];
+  // Split payment: rincian per metode dari log pembayaran aktif (>1 metode = split)
+  const methodBreakdown = (() => {
+    const map = new Map();
+    paymentLogs.forEach((l) => {
+      if (l.log_type === "Dibatalkan" || !(Number(l.amount) > 0) || !l.payment_method) return;
+      map.set(l.payment_method, (map.get(l.payment_method) || 0) + Number(l.amount));
+    });
+    return [...map.entries()].map(([method, amount]) => ({ method, amount }));
+  })();
+  const isSplitPayment = methodBreakdown.length > 1;
+  const splitTagOf = (log) => String(log?.notes || "").match(/split (\d+)\/(\d+)/i);
   const remaining = Math.max(0, (order?.grandTotal || 0) - (order?.paidAmount || 0));
   // Semua bukti bayar per pembayaran (tr_payment_log); bukti nota lama yang belum tertaut ke log ikut ditampilkan
   const proofGallery = (() => {
@@ -1170,7 +1181,22 @@ export default function DetailTransaction() {
               </div>
               {(hasText(order.paymentMethod) || Number(order.changeAmount) > 0) && (
                 <div className="mt-3 space-y-1 border-t border-dashed border-slate-200 pt-3 text-xs">
-                  {hasText(order.paymentMethod) && (
+                  {isSplitPayment ? (
+                    <div className="space-y-1">
+                      <div className="flex justify-between gap-3">
+                        <span className="text-slate-500">Metode</span>
+                        <span className="rounded bg-[#5f1340]/10 px-1.5 py-px text-[10px] font-black text-[#5f1340]">
+                          Split {methodBreakdown.length} metode
+                        </span>
+                      </div>
+                      {methodBreakdown.map((m) => (
+                        <div key={m.method} className="flex justify-between gap-3 pl-3">
+                          <span className="text-slate-600">{m.method}</span>
+                          <span className="font-semibold tabular-nums text-slate-800">{fmtIDR(m.amount)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : hasText(order.paymentMethod) && (
                     <div className="flex justify-between gap-3">
                       <span className="text-slate-500">Metode</span>
                       <span className="text-right font-semibold text-slate-800">{order.paymentMethod}</span>
@@ -1387,6 +1413,11 @@ export default function DetailTransaction() {
                           <p className={cn("text-xs font-bold", voided ? "text-slate-400" : "text-slate-800")}>
                             {voided ? "Pembayaran Dibatalkan" : log.log_type || "Bayar"}
                             {log.batch_no && <span className="ml-1.5 rounded bg-[#5f1340]/10 px-1.5 py-px text-[9px] font-black text-[#5f1340]">Gabungan</span>}
+                            {splitTagOf(log) && (
+                              <span className="ml-1.5 rounded bg-sky-100 px-1.5 py-px text-[9px] font-black text-sky-700">
+                                Split {splitTagOf(log)[1]}/{splitTagOf(log)[2]}
+                              </span>
+                            )}
                           </p>
                           <p className={cn("text-xs font-bold tabular-nums", voided ? "text-slate-400 line-through" : isPay ? "text-emerald-700" : "text-slate-400")}>{fmtIDR(log.amount)}</p>
                         </div>
@@ -1409,7 +1440,9 @@ export default function DetailTransaction() {
                             Lihat bukti
                           </button>
                         ) : isPay ? (
-                          <p className="mt-1 text-[10px] italic text-slate-400">Tanpa bukti</p>
+                          <p className="mt-1 text-[10px] italic text-slate-400">
+                            {/^potong saldo/i.test(String(log.payment_method || "")) ? "Potong saldo (tanpa bukti)" : "Tanpa bukti"}
+                          </p>
                         ) : null}
                       </li>
                     );
