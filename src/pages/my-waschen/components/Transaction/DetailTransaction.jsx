@@ -816,7 +816,8 @@ export default function DetailTransaction() {
       if (!l.payment_proof_url) return;
       const url = waschenPosUploadUrl(l.payment_proof_url);
       const voided = l.log_type === "Dibatalkan";
-      const type = voided ? "Dibatalkan" : l.log_type || "Bayar";
+      // Sama dengan POS: pembayaran lewat Pelunasan Gabungan diberi label "· Gabungan"
+      const type = `${voided ? "Dibatalkan" : l.log_type || "Bayar"}${l.batch_no ? " · Gabungan" : ""}`;
       list.push({
         key: `log-${l.id}`, url, voided,
         isImage: /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(url),
@@ -1296,6 +1297,7 @@ export default function DetailTransaction() {
                 .filter((l, i, arr) => l.batch_no && l.log_type !== "Dibatalkan" && arr.findIndex((x) => x.batch_no === l.batch_no) === i)
                 .map((log) => {
                   const others = (log.batch_notas || []).filter((n) => !n.is_self);
+                  const isJoinan = (log.batch_notas || []).some((n) => log.batch_payer_id && Number(n.customer_id) !== Number(log.batch_payer_id));
                   return (
                     <div key={`batch-${log.id}`} className="mb-3 rounded-xl border border-[#5f1340]/25 bg-[#5f1340]/[0.04] p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1318,10 +1320,18 @@ export default function DetailTransaction() {
                         )) : "nota lain"}
                         .
                       </p>
+                      {isJoinan && log.batch_payer_name && (
+                        <p className="mt-1.5 inline-flex rounded-lg bg-amber-100 px-2 py-1 text-[11px] font-black text-amber-800">
+                          {log.batch_paid_by_other ? `Dibayarkan oleh ${log.batch_payer_name}` : `Pembayar: ${log.batch_payer_name} (joinan)`}
+                        </p>
+                      )}
                       <div className="mt-2 space-y-0.5 text-[11px] text-slate-600">
                         {(log.batch_notas || []).map((n) => (
                           <div key={n.transaction_id} className="flex justify-between gap-2">
-                            <span className={n.is_self ? "font-black text-slate-800" : ""}>{n.order_no}{n.is_self ? " (nota ini)" : ""}</span>
+                            <span className={n.is_self ? "font-black text-slate-800" : ""}>
+                              {n.order_no}{n.is_self ? " (nota ini)" : ""}
+                              {isJoinan && n.customer_name ? <span className="font-medium text-slate-400"> · {n.customer_name}</span> : null}
+                            </span>
                             <span className="font-bold tabular-nums">{fmtIDR(n.allocated_amount)}</span>
                           </div>
                         ))}
