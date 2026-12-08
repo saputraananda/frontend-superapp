@@ -69,7 +69,7 @@ function movementLabel(type) {
     case "Usage":
       return "Pemakaian";
     case "Adjust":
-      return "Penyesuaian";
+      return "Set Sisa";
     default:
       return type || "—";
   }
@@ -160,7 +160,7 @@ export default function InventoryPage() {
   const [itemLogSearch, setItemLogSearch] = useState("");
   const [itemLogDateFrom, setItemLogDateFrom] = useState("");
   const [itemLogDateTo, setItemLogDateTo] = useState("");
-  const [itemLogType, setItemLogType] = useState("all");
+  const [itemLogType, setItemLogType] = useState("Usage");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -488,7 +488,7 @@ export default function InventoryPage() {
     setItemLogSearch("");
     setItemLogDateFrom("");
     setItemLogDateTo("");
-    setItemLogType("all");
+    setItemLogType("Usage");
     setItemLogsLoading(true);
     try {
       const res = await api(
@@ -503,10 +503,10 @@ export default function InventoryPage() {
     }
   };
 
-  const filteredItemLogs = useMemo(() => {
+  // Riwayat per item dipisah tab: Pemakaian | Set Sisa | Masuk/Keluar | Semua
+  const baseItemLogs = useMemo(() => {
     const q = itemLogSearch.trim().toLowerCase();
     return itemLogs.filter((log) => {
-      if (itemLogType !== "all" && String(log.movement_type) !== itemLogType) return false;
       const key = toDateKey(log.created_at);
       if (itemLogDateFrom && key && key < itemLogDateFrom) return false;
       if (itemLogDateTo && key && key > itemLogDateTo) return false;
@@ -525,7 +525,22 @@ export default function InventoryPage() {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [itemLogs, itemLogSearch, itemLogDateFrom, itemLogDateTo, itemLogType]);
+  }, [itemLogs, itemLogSearch, itemLogDateFrom, itemLogDateTo]);
+
+  const itemLogTabs = useMemo(() => {
+    const t = (log) => String(log.movement_type);
+    return [
+      { id: "Usage", label: "Pemakaian", match: (l) => t(l) === "Usage" },
+      { id: "Adjust", label: "Set Sisa", match: (l) => t(l) === "Adjust" },
+      { id: "InOut", label: "Masuk/Keluar", match: (l) => t(l) === "In" || t(l) === "Out" },
+      { id: "all", label: "Semua", match: () => true },
+    ].map((tab) => ({ ...tab, count: baseItemLogs.filter(tab.match).length }));
+  }, [baseItemLogs]);
+
+  const filteredItemLogs = useMemo(() => {
+    const tab = itemLogTabs.find((x) => x.id === itemLogType) || itemLogTabs[0];
+    return baseItemLogs.filter(tab.match);
+  }, [baseItemLogs, itemLogTabs, itemLogType]);
 
   const openOpening = (row) => {
     setOpeningModal(row);
@@ -1611,7 +1626,30 @@ export default function InventoryPage() {
                     className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm font-medium text-slate-900 outline-none focus:border-[#5f1340]/40 focus:ring-2 focus:ring-[#5f1340]/10"
                   />
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 sm:grid-cols-4">
+                  {itemLogTabs.map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setItemLogType(tab.id)}
+                      className={cn(
+                        "flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition-colors",
+                        itemLogType === tab.id ? "bg-[#5f1340] text-white shadow-sm" : "text-slate-600 hover:bg-white"
+                      )}
+                    >
+                      <span className="truncate">{tab.label}</span>
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 text-[10px] font-bold tabular-nums",
+                          itemLogType === tab.id ? "bg-white/20 text-white" : "bg-slate-200 text-slate-600"
+                        )}
+                      >
+                        {tab.count}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <label className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">
                     Dari tanggal
                     <input
@@ -1630,34 +1668,19 @@ export default function InventoryPage() {
                       className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
                     />
                   </label>
-                  <label className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">
-                    Jenis
-                    <select
-                      value={itemLogType}
-                      onChange={(e) => setItemLogType(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900"
-                    >
-                      <option value="all">Semua</option>
-                      <option value="In">Masuk</option>
-                      <option value="Out">Keluar</option>
-                      <option value="Usage">Pemakaian</option>
-                      <option value="Adjust">Penyesuaian</option>
-                    </select>
-                  </label>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[11px] text-slate-500">
                     Menampilkan <span className="font-semibold text-slate-800">{filteredItemLogs.length}</span> dari{" "}
                     {itemLogs.length} entri
                   </p>
-                  {(itemLogSearch || itemLogDateFrom || itemLogDateTo || itemLogType !== "all") && (
+                  {(itemLogSearch || itemLogDateFrom || itemLogDateTo) && (
                     <button
                       type="button"
                       onClick={() => {
                         setItemLogSearch("");
                         setItemLogDateFrom("");
                         setItemLogDateTo("");
-                        setItemLogType("all");
                       }}
                       className="text-[11px] font-semibold text-[#5f1340] hover:underline"
                     >
@@ -1672,7 +1695,9 @@ export default function InventoryPage() {
                   <p className="py-12 text-center text-xs text-slate-400">Memuat riwayat…</p>
                 ) : filteredItemLogs.length === 0 ? (
                   <p className="py-12 text-center text-xs text-slate-400">
-                    {itemLogs.length === 0 ? "Belum ada riwayat untuk item ini" : "Tidak ada data sesuai filter"}
+                    {itemLogs.length === 0
+                      ? "Belum ada riwayat untuk item ini"
+                      : `Belum ada ${(itemLogTabs.find((x) => x.id === itemLogType)?.label || "data").toLowerCase()} untuk filter ini`}
                   </p>
                 ) : (
                   filteredItemLogs.map((log) => {
