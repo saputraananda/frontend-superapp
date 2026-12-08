@@ -18,10 +18,13 @@ import {
   HiOutlineChevronDown,
   HiOutlineClipboardDocumentList,
   HiOutlineCalendarDays,
+  HiOutlineQuestionMarkCircle,
 } from "react-icons/hi2";
 import { api } from "../../../../lib/api";
 import useLiveRefresh from "../../hooks/useLiveRefresh";
 import PageHero from "../PageHero";
+import InventoryGuide from "./InventoryGuide";
+import BomSwitch from "./BomSwitch";
 import { fmtEmployeeName } from "../../utils/hrisUtils";
 
 function cn(...classes) {
@@ -129,6 +132,7 @@ export default function InventoryPage() {
   const [outlets, setOutlets] = useState([]);
   const [outletId, setOutletId] = useState(() => searchParams.get("outletId") || "");
   const [stock, setStock] = useState([]);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [summary, setSummary] = useState({ totalItems: 0, lowStockCount: 0, totalQty: 0 });
   const [employees, setEmployees] = useState([]);
   const [currentEmployee, setCurrentEmployee] = useState(() => readLoggedInEmployee());
@@ -294,6 +298,10 @@ export default function InventoryPage() {
     const silent = hydratedOutletRef.current === String(outletId);
     loadStock({ silent });
   }, [loadStock, outletId]);
+
+  // Saklar BOM otomatis (mst_pos_setting) — mati: kolom Seharusnya/Selisih disembunyikan
+  const [bomEnabled, setBomEnabled] = useState(null);
+  const showBom = bomEnabled ?? (stock || []).some((r) => r.qty_expected != null);
 
   const filteredStock = useMemo(() => {
     if (!roleFilter) return stock;
@@ -724,10 +732,26 @@ export default function InventoryPage() {
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">Manajemen Inventory</h1>
           <p className="mt-1 text-sm text-white/75">
-            Stok awal · pemakaian harian · selisih vs BOM layanan selesai
+            {showBom ? "Stok awal · pemakaian harian · selisih vs BOM layanan selesai" : "Stok awal · pemakaian harian · sisa stok"}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <BomSwitch
+            onChange={(on) => {
+              setBomEnabled(on);
+              loadStock({ silent: true });
+            }}
+            onLoaded={setBomEnabled}
+            onToast={showToast}
+          />
+          <button
+            type="button"
+            onClick={() => setGuideOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-white hover:bg-white/15"
+          >
+            <HiOutlineQuestionMarkCircle className="h-4 w-4" />
+            Panduan
+          </button>
           <button
             type="button"
             onClick={openLogs}
@@ -746,6 +770,8 @@ export default function InventoryPage() {
           </button>
         </div>
       </PageHero>
+
+      <InventoryGuide open={guideOpen} onClose={() => setGuideOpen(false)} showBom={showBom} />
 
       {toast &&
         createPortal(
@@ -873,30 +899,32 @@ export default function InventoryPage() {
                   Stok Awal
                 </th>
                 <th className="px-4 py-3 text-center font-semibold">Min</th>
-                <th className="px-4 py-3 text-center font-semibold" title="Dari transaksi selesai × BOM">
-                  Seharusnya
-                </th>
+                {showBom && (
+                  <th className="px-4 py-3 text-center font-semibold" title="Dari transaksi selesai × BOM">
+                    Seharusnya
+                  </th>
+                )}
                 <th className="px-4 py-3 text-center font-semibold" title="Input harian tim produksi">
                   Aktual
                 </th>
                 <th className="px-4 py-3 text-center font-semibold">Sisa</th>
-                <th className="px-4 py-3 text-center font-semibold">Selisih</th>
-                <th className="px-4 py-3 text-left font-semibold">Status</th>
-                <th className="px-4 py-3 text-center font-semibold">Aksi</th>
+                {showBom && <th className="px-4 py-3 text-center font-semibold">Selisih</th>}
+                <th className="px-4 py-3 text-center font-semibold">Status</th>
+                <th className="w-px whitespace-nowrap px-4 py-3 text-right font-semibold">Aksi</th>
               </tr>
             </thead>
             <tbody className={cn("divide-y divide-slate-100", refreshing && "opacity-70")}>
               {loading ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i} className="animate-pulse">
-                    <td colSpan={10} className="px-4 py-4">
+                    <td colSpan={showBom ? 10 : 8} className="px-4 py-4">
                       <div className="h-4 rounded bg-slate-100" />
                     </td>
                   </tr>
                 ))
               ) : filteredStock.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-16 text-center text-slate-400">
+                  <td colSpan={showBom ? 10 : 8} className="px-4 py-16 text-center text-slate-400">
                     <HiOutlineArchiveBox className="mx-auto mb-2 h-8 w-8 opacity-40" />
                     <p className="text-sm font-semibold">Belum ada item di outlet ini</p>
                     <p className="mt-1 text-xs">Belum ada stok di outlet ini</p>
@@ -924,26 +952,31 @@ export default function InventoryPage() {
                       ) : null}
                     </td>
                     <td className="px-4 py-3 text-center text-slate-600">{fmtQty(row.min_stock)}</td>
-                    <td className="px-4 py-3 text-center text-slate-600">{fmtQty(row.qty_expected)}</td>
+                    {showBom && (
+                      <td className="px-4 py-3 text-center text-slate-600">{row.qty_expected == null ? "–" : fmtQty(row.qty_expected)}</td>
+                    )}
                     <td className="px-4 py-3 text-center font-medium text-slate-800">{fmtQty(row.qty_actual)}</td>
                     <td className="px-4 py-3 text-center font-bold text-slate-800">{fmtQty(row.qty_remaining ?? row.qty_current)}</td>
-                    <td className={cn("px-4 py-3 text-center", varianceClass(row.qty_variance))}>
-                      {Number(row.qty_variance) > 0 ? "+" : ""}
-                      {fmtQty(row.qty_variance)}
-                    </td>
-                    <td className="px-4 py-3">
+                    {showBom && (
+                      <td className={cn("px-4 py-3 text-center", varianceClass(row.qty_variance))}>
+                        {row.qty_variance == null
+                          ? "–"
+                          : `${Number(row.qty_variance) > 0 ? "+" : ""}${fmtQty(row.qty_variance)}`}
+                      </td>
+                    )}
+                    <td className="px-4 py-3 text-center">
                       {Number(row.is_low_stock) === 1 ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                        <span className="inline-flex min-w-[3.75rem] items-center justify-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700">
                           <HiOutlineExclamationTriangle className="h-3 w-3" />
                           Low
                         </span>
                       ) : (
-                        <span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                        <span className="inline-flex min-w-[3.75rem] items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
                           OK
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <td className="w-px whitespace-nowrap px-4 py-3" onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-1">
                         <button
                           type="button"
@@ -1303,7 +1336,7 @@ export default function InventoryPage() {
               </div>
               {formError && <p className="text-xs text-rose-600">{formError}</p>}
               <p className="text-[11px] text-slate-500 rounded-lg bg-slate-50 px-3 py-2">
-                Set stok fisik saat mulai periode. Sisa = Stok Awal − Pemakaian Aktual. Seharusnya dihitung otomatis dari BOM × transaksi selesai.
+                Set stok fisik saat mulai periode. Pemakaian berikutnya mengurangi Sisa dari angka ini.{showBom ? " Seharusnya dihitung otomatis dari BOM × transaksi selesai." : ""}
               </p>
               <label className="block text-[10px] font-bold uppercase text-slate-400">
                 Stok awal
