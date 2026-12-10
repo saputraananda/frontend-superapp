@@ -25,6 +25,7 @@ import {
 } from "react-icons/hi2";
 import { api, apiUpload, BASE_URL } from "../../../lib/api";
 import { exportKasbonCleanoxExcel } from "../utils/exportKasbonCleanoxExcel";
+import PantauSaldoCleanox from "./PantauSaldoCleanox";
 
 const API = "/cleanox/kasbon";
 
@@ -1548,6 +1549,7 @@ function DetailModal({ open, onClose, rowId, onRefresh }) {
 }
 
 export default function KasbonPinjamanCleanox() {
+	const [activeTab, setActiveTab] = useState("pengajuan");
 	const [rows, setRows] = useState([]);
 	const [backendStats, setBackendStats] = useState(null);
 	const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
@@ -1821,6 +1823,32 @@ export default function KasbonPinjamanCleanox() {
 						</div>
 					</section>
 
+					<div className="flex flex-wrap gap-2">
+						{[
+							{ key: "pengajuan", label: "Pengajuan" },
+							{ key: "saldo", label: "Pantau Saldo Karyawan" },
+						].map((tab) => (
+							<button
+								key={tab.key}
+								type="button"
+								aria-pressed={activeTab === tab.key}
+								onClick={() => setActiveTab(tab.key)}
+								className={cn(
+									"rounded-xl border px-4 py-2.5 text-sm font-semibold transition",
+									activeTab === tab.key
+										? "border-[#1b3459] bg-[#1b3459] text-white"
+										: "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+								)}
+							>
+								{tab.label}
+							</button>
+						))}
+					</div>
+
+					{activeTab === "saldo" && <PantauSaldoCleanox formatRupiah={fmtRupiah} />}
+
+					{activeTab === "pengajuan" && (
+						<>
 					<section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
 						<div className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-700">
 							<HiOutlineFunnel className="h-4 w-4 text-slate-400" /> Filter
@@ -2377,6 +2405,8 @@ export default function KasbonPinjamanCleanox() {
 							</div>
 						)}
 					</section>
+						</>
+					)}
 				</div>
 			</main>
 
