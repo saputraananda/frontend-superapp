@@ -3,6 +3,7 @@ import {
   buildSheet, capitalize, cell, cellStyle, emptyRow, exportedAtText, filterText, fmtDate, fmtDateTime, fmtDay,
   fmtMinutes, numStyle, periodText, rangeSlug, saveWorkbook, statusStyle, totalLabelStyle, totalStyle,
 } from "./excelShared";
+import { teamName, teamDetail } from "./overtimeTeams";
 
 const hhmm = (t) => (t ? String(t).slice(0, 5) : "-");
 
@@ -47,7 +48,7 @@ export function exportOvertimeWaschenExcel({ rows = [], startDate, endDate, peri
       || String(a.start_time).localeCompare(String(b.start_time)));
 
   // ── Sheet 1: Daftar Lembur ──
-  const H1 = ["No", "Kode", "Nama Karyawan", "Tanggal", "Hari", "Mulai", "Selesai", "Durasi", "Alasan", "Catatan Kerja", "Status", "Direview Oleh", "Waktu Review", "Catatan Review"];
+  const H1 = ["No", "Kode", "Nama Karyawan", "Tanggal", "Hari", "Mulai", "Selesai", "Durasi", "Alasan", "Bagian / Tim", "Item", "PCS", "KG", "Catatan Kerja", "Status", "Direview Oleh", "Waktu Review", "Catatan Review"];
   const rows1 = list.map((r, i) => {
     const alt = i % 2 === 1;
     const cc = cellStyle(alt, "center");
@@ -61,6 +62,10 @@ export function exportOvertimeWaschenExcel({ rows = [], startDate, endDate, peri
       cell(r.status === "berlangsung" && !r.end_time ? "(aktif)" : hhmm(r.end_time), cc),
       cell(fmtMinutes(r.dur), cc),
       cell(r.reason || "-", cellStyle(alt)),
+      cell((r.teams || []).map((t) => `${teamName(t.stage)} (${teamDetail(t)})`).join(", ") || "-", cellStyle(alt)),
+      cell((r.teams || []).reduce((s, t) => s + t.count, 0), cc),
+      cell((r.teams || []).reduce((s, t) => s + t.pcs, 0), cc),
+      cell(Math.round((r.teams || []).reduce((s, t) => s + t.kg, 0) * 100) / 100, cc),
       cell(r.work_note || "", cellStyle(alt)),
       cell(capitalize(r.status), statusStyle(r.status, alt)),
       cell(r.reviewed_by_name || "-", cellStyle(alt)),
@@ -73,20 +78,21 @@ export function exportOvertimeWaschenExcel({ rows = [], startDate, endDate, peri
     lines,
     headers: H1,
     rows: rows1.length ? rows1 : [emptyRow(H1.length)],
-    widths: [5, 11, 26, 13, 9, 8, 9, 9, 36, 36, 13, 20, 18, 30],
+    widths: [5, 11, 26, 13, 9, 8, 9, 9, 36, 48, 7, 7, 8, 36, 13, 20, 18, 30],
   });
 
   // ── Sheet 2: Rekap per Karyawan ──
   const map = new Map();
   list.forEach((r) => {
     const id = String(r.employee_id);
-    if (!map.has(id)) map.set(id, { name: r.name, code: r.employee_code, sesi: 0, approved: 0, approvedMin: 0, allMin: 0, pengajuan: 0, ditolak: 0, days: new Set() });
+    if (!map.has(id)) map.set(id, { name: r.name, code: r.employee_code, sesi: 0, approved: 0, approvedMin: 0, allMin: 0, pengajuan: 0, ditolak: 0, days: new Set(), teams: new Set() });
     const e = map.get(id);
     e.sesi += 1;
     e.allMin += r.dur;
     if (r.status === "disetujui") {
       e.approved += 1;
       e.approvedMin += r.dur;
+      (r.teams || []).forEach((t) => e.teams.add(teamName(t.stage)));
       if (r.overtime_date) e.days.add(String(r.overtime_date).slice(0, 10));
     }
     if (r.status === "pengajuan" || r.status === "berlangsung") e.pengajuan += 1;
@@ -94,7 +100,7 @@ export function exportOvertimeWaschenExcel({ rows = [], startDate, endDate, peri
   });
   const emps = [...map.values()].sort((a, b) => b.approvedMin - a.approvedMin || a.name.localeCompare(b.name, "id"));
 
-  const H2 = ["No", "Kode", "Nama Karyawan", "Jumlah Sesi", "Sesi Disetujui", "Hari Lembur Disetujui", "Jam Lembur Disetujui", "Jam Disetujui (desimal)", "Total Jam Semua Sesi", "Menunggu", "Ditolak"];
+  const H2 = ["No", "Kode", "Nama Karyawan", "Jumlah Sesi", "Sesi Disetujui", "Hari Lembur Disetujui", "Jam Lembur Disetujui", "Jam Disetujui (desimal)", "Total Jam Semua Sesi", "Menunggu", "Ditolak", "Bagian / Tim (Disetujui)"];
   const rows2 = emps.map((e, i) => {
     const alt = i % 2 === 1;
     const cc = cellStyle(alt, "center");
@@ -110,6 +116,7 @@ export function exportOvertimeWaschenExcel({ rows = [], startDate, endDate, peri
       cell(fmtMinutes(e.allMin), cc),
       cell(e.pengajuan || "-", e.pengajuan ? statusStyle("pengajuan", alt) : cc),
       cell(e.ditolak || "-", e.ditolak ? statusStyle("ditolak", alt) : cc),
+      cell([...e.teams].join(", ") || "-", cellStyle(alt)),
     ];
   });
   const sum = (k) => emps.reduce((s, e) => s + e[k], 0);
@@ -123,9 +130,9 @@ export function exportOvertimeWaschenExcel({ rows = [], startDate, endDate, peri
       cell(sum("sesi"), totalStyle), cell(sum("approved"), totalStyle),
       cell(emps.reduce((s, e) => s + e.days.size, 0), totalStyle),
       cell(fmtMinutes(sum("approvedMin")), totalStyle), cell(Math.round((sum("approvedMin") / 60) * 100) / 100, totalStyle),
-      cell(fmtMinutes(sum("allMin")), totalStyle), cell(sum("pengajuan"), totalStyle), cell(sum("ditolak"), totalStyle),
+      cell(fmtMinutes(sum("allMin")), totalStyle), cell(sum("pengajuan"), totalStyle), cell(sum("ditolak"), totalStyle), cell("", totalStyle),
     ] : undefined,
-    widths: [5, 11, 26, 11, 12, 14, 14, 14, 14, 10, 9],
+    widths: [5, 11, 26, 11, 12, 14, 14, 14, 14, 10, 9, 36],
   });
 
   saveWorkbook(

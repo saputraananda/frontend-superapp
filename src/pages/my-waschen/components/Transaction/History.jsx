@@ -62,7 +62,8 @@ export default function History() {
       });
   }, [applyMeta]);
 
-  useLiveRefresh(loadMeta);
+  // Angka tab (6 hitungan atas semua nota) cukup diperbarui tiap 30 detik
+  useLiveRefresh(loadMeta, 30000);
 
   // Load sekali saat mount via event-style kickoff (bukan sync setState di effect body)
   if (!metaReady) {
@@ -73,9 +74,10 @@ export default function History() {
   const badgeFor = (id) => {
     if (!summary) return null;
     if (id === "history") return summary.activeCount;
-    if (id === "refund") return summary.refundTotal;
-    if (id === "delete") return summary.deleteTotal;
-    if (id === "void") return summary.voidPending ?? 0;
+    // Tab request: hanya yang MASIH DIAJUKAN (menunggu approve). Sudah approve / ditolak tidak dihitung;
+    // 0 → angka disembunyikan.
+    const pending = id === "refund" ? summary.refundPending : id === "delete" ? summary.deletePending : id === "void" ? summary.voidPending : null;
+    if (pending != null) return Number(pending) > 0 ? pending : null;
     return null;
   };
 
