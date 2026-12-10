@@ -1,5 +1,5 @@
 import { on, PERHATIAN_ITEMS } from './printerSettings.js';
-import { getNotaPricing } from './notaPricing.js';
+import { getNotaPricing, itemParfumeLabel, hasItemParfume } from './notaPricing.js';
 import {
   rupiah,
   getQrValue,
@@ -15,12 +15,15 @@ import {
   getUnitPrice,
   getItemQtyCount,
   getCashierStamp,
-  getRackOrMeta
+  getRackOrMeta,
+  groupNotaItems,
+  getMemberNotaRows
 } from './notaLayout.js';
 
 /** Lebar karakter efektif 58mm */
 export const NOTA_WIDTH = 32;
-export const NOTA_DASH = '-'.repeat(26);
+// Selebar baris teks (32 kolom) supaya angka rata kanan sejajar ujung garis
+export const NOTA_DASH = '-'.repeat(NOTA_WIDTH);
 
 export function wrapNotaText(str, width = NOTA_WIDTH) {
   const raw = String(str ?? '');
@@ -90,34 +93,62 @@ function pushTipe(rows, receipt, settings) {
 function pushTotals(rows, receipt, settings) {
   const p = getNotaPricing(receipt);
   const showPromo = p.hasPromo && on(settings, 'show_discount');
-  if (!p.hasSurcharge && !showPromo) {
+  if (!p.hasSurcharge && !showPromo && !p.hasParfume && !p.hasGoGreen) {
     rows.push(T(padNotaRow('Total :', rupiah(p.grand))));
     rows.push({ type: 'dash' });
     rows.push(T(padNotaRow('Grand Total', rupiah(p.grand)), { bold: true }));
     return;
   }
-  if (p.hasSurcharge) {
+  if (p.hasSurcharge || p.hasParfume || p.hasGoGreen) {
     rows.push(T(padNotaRow('Subtotal :', rupiah(p.subtotal))));
-    rows.push(T(padNotaRow('Biaya Express :', `+${rupiah(p.surcharge)}`)));
+    if (p.hasSurcharge) rows.push(T(padNotaRow('Biaya Express :', `+${rupiah(p.surcharge)}`)));
+    if (p.hasParfume) rows.push(T(padNotaRow('Parfum :', `+${rupiah(p.parfumeTotal)}`)));
+    if (p.hasGoGreen) rows.push(T(padNotaRow('Go-Green :', `-${rupiah(p.goGreenTotal)}`)));
   }
   rows.push(T(padNotaRow('Harga Normal :', rupiah(p.original))));
-  if (showPromo) {
+  if (showPromo && p.hasManualPromo) {
     wrapNotaText(`Promo : ${p.promoName}`).forEach((l) => rows.push(T(l)));
-    rows.push(T(padNotaRow('Potongan Promo :', `-${rupiah(p.discount)}`)));
+    rows.push(T(padNotaRow('Potongan Promo :', `-${rupiah(p.manualDiscount)}`)));
+  }
+  if (showPromo && p.hasMemberPromo) {
+    wrapNotaText(`Promo Member : ${p.memberPromoName}`).forEach((l) => rows.push(T(l)));
+    rows.push(T(padNotaRow('Potongan Member :', `-${rupiah(p.memberDiscount)}`)));
   }
   rows.push({ type: 'dash' });
   rows.push(T(padNotaRow('Grand Total', rupiah(p.grand)), { bold: true }));
-  if (showPromo) rows.push(T(`Anda hemat ${rupiah(p.discount)}`, { align: 'center' }));
+  const saved = (showPromo ? p.discount : 0) + p.goGreenTotal;
+  // Rata kanan sejajar Grand Total (bukan center: tengah kertas 32 kolom tidak sejajar garis)
+  if (saved > 0) rows.push(T(padNotaRow('Anda hemat', rupiah(saved))));
+}
+
+/** Baris parfum & Go-Green di bawah item (parfum per item, Phase 20) */
+function pushItemExtras(rows, item, withPrice) {
+  const parf = withPrice ? itemParfumeLabel(item) : item?.parfumeName;
+  if (parf) wrapNotaText(`  Parfum: ${parf}`).forEach((l) => rows.push(T(l)));
+  if (item?.isGoGreen) {
+    rows.push(T(withPrice && Number(item.goGreenDiscount) > 0
+      ? `  Go-Green (-${rupiah(item.goGreenDiscount)})`
+      : '  Kemasan Go-Green'));
+  }
 }
 
 const DC_TAG = '(DC)';
+const CLEANOX_TAG = '(Cleanox)';
 
-/** Teks item dibungkus; jika item DC, akhiran "(DC)" saja yang dicetak bold */
+/** Label per item di belakang nama: "(DC)" dan/atau "(Cleanox)", dicetak bold */
+function itemTags(item) {
+  return [item?.isDryClean && DC_TAG, item?.isCleanox && CLEANOX_TAG].filter(Boolean).join(' ');
+}
+
+/** Teks item dibungkus; akhiran label ("(DC)", "(Cleanox)") saja yang dicetak bold */
 function pushItemText(rows, text, item) {
-  const lines = wrapNotaText(item?.isDryClean ? `${text} ${DC_TAG}` : text);
-  lines.forEach((l, i) => {
-    const isLast = i === lines.length - 1;
-    rows.push(T(l, isLast && item?.isDryClean ? { boldTail: DC_TAG } : {}));
+  const tags = itemTags(item);
+  const lines = wrapNotaText(tags ? `${text} ${tags}` : text);
+  // Label bisa terbungkus ke baris berikutnya → tebalkan akhiran label di baris mana pun
+  const tails = [tags, item?.isCleanox && CLEANOX_TAG, item?.isDryClean && DC_TAG].filter(Boolean);
+  lines.forEach((l) => {
+    const tail = tags ? tails.find((t) => l.endsWith(t)) : null;
+    rows.push(T(l, tail ? { boldTail: tail } : {}));
   });
 }
 
@@ -180,17 +211,18 @@ export function buildInternalNotaModel(receipt, settings) {
 
   rows.push(T(estimasiLine(receipt)));
 
-  if (on(settings, 'show_perfume')) {
+  if (on(settings, 'show_perfume') && !hasItemParfume(receipt.items)) {
     rows.push(T(`Parfum : ${receipt.perfume && receipt.perfume !== '-' ? receipt.perfume : '-'}`));
   }
   if (on(settings, 'show_notes') && receipt.generalNotes && receipt.generalNotes !== '-') {
-    wrapNotaText(String(receipt.generalNotes)).forEach((l) => rows.push(T(l)));
+    wrapNotaText(`Catatan : ${String(receipt.generalNotes).trim()}`).forEach((l) => rows.push(T(l)));
   }
 
   rows.push({ type: 'dash' });
   rows.push(T('Layanan :'));
-  for (const item of receipt.items || []) {
+  for (const item of groupNotaItems(receipt.items)) {
     pushItemText(rows, `> ${formatItemTitle(item)}`, item);
+    pushItemExtras(rows, item, false);
   }
   rows.push({ type: 'dash' });
 
@@ -240,17 +272,21 @@ export function buildCustomerNotaModel(receipt, settings) {
     wrapNotaText(`Terima : ${getReceivedLabel(receipt)}`).forEach((l) => rows.push(T(l)));
   }
   wrapNotaText(estimasiLine(receipt)).forEach((l) => rows.push(T(l)));
-  if (on(settings, 'show_perfume')) {
+  if (on(settings, 'show_perfume') && !hasItemParfume(items)) {
     wrapNotaText(`Parfum : ${receipt.perfume || 'Tanpa parfum'}`).forEach((l) => rows.push(T(l)));
   }
   if (on(settings, 'show_customer_address')) {
     if (hasAddr) wrapNotaText(`Alamat : ${addr}`).forEach((l) => rows.push(T(l)));
     else rows.push(T('Alamat Konsumen Kosong'));
   }
+  // Catatan nota (special_notes) juga tampil di nota customer
+  if (on(settings, 'show_notes') && receipt.generalNotes && String(receipt.generalNotes).trim() !== '-') {
+    wrapNotaText(`Catatan : ${String(receipt.generalNotes).trim()}`).forEach((l) => rows.push(T(l)));
+  }
 
   rows.push({ type: 'dash' });
   rows.push(T('Layanan :'));
-  for (const item of items) {
+  for (const item of groupNotaItems(items)) {
     const sub = Number(item.effectiveSubtotal || item.subtotal) || 0;
     const title = formatCustomerItemName(item);
     if (on(settings, 'show_item_price')) {
@@ -260,6 +296,7 @@ export function buildCustomerNotaModel(receipt, settings) {
       wrapNotaText(title).forEach((l) => rows.push(T(l)));
     }
     pushItemText(rows, `- ${getItemQtyCount(item)} Barang`, item);
+    pushItemExtras(rows, item, true);
   }
 
   rows.push({ type: 'dash' });
@@ -277,6 +314,22 @@ export function buildCustomerNotaModel(receipt, settings) {
     }
     rows.push({ type: 'dash' });
     rows.push(T(padNotaRow('Status :', getPaymentStatusShort(receipt))));
+  }
+
+  // Blok member: Tipe Member, Saldo Sebelum, Saldo Terakhir, Masa Aktif
+  const memberRows = getMemberNotaRows(receipt);
+  if (memberRows.length) {
+    rows.push({ type: 'dash' });
+    rows.push(T('MEMBER WASCHEN', { bold: true })); // 58mm: rata kiri
+    memberRows.forEach(([label, value]) => {
+      const left = `${label} :`;
+      if (left.length + value.length + 1 > NOTA_WIDTH) {
+        rows.push(T(left));
+        rows.push(T(padNotaRow('', value)));
+      } else {
+        rows.push(T(padNotaRow(left, value)));
+      }
+    });
   }
 
   rows.push({ type: 'dash' });

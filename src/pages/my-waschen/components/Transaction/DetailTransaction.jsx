@@ -6,6 +6,7 @@ import {
   HiOutlineTicket,
   HiOutlineArrowLeft,
   HiOutlineCheckCircle,
+  HiOutlineXMark,
   HiOutlineExclamationTriangle,
   HiOutlineArrowPath,
   HiOutlinePrinter,
@@ -25,9 +26,8 @@ import {
   HiOutlineChatBubbleLeftEllipsis,
   HiOutlineArrowsPointingOut,
   HiOutlineArrowsPointingIn,
-  HiOutlineXMark,
 } from "react-icons/hi2";
-import { api, waschenUploadUrl } from "../../../../lib/api";
+import { api, waschenPosUploadUrl, waschenUploadUrl } from "../../../../lib/api";
 import useLiveRefresh from "../../hooks/useLiveRefresh";
 import PageHero from "../PageHero";
 import ThermalNota, { mapTxnToThermalReceipt } from "./ThermalNota";
@@ -35,6 +35,7 @@ import ChangeFulfillmentModal from "./ChangeFulfillmentModal";
 import { PhotoViewerModal } from "../HRIS/hrisShared";
 import { fmtEmployeeName } from "../../utils/hrisUtils";
 import { getNotaPricing } from "../../utils/notaPricing";
+import { DeleteRequestPanel } from "./deleteRequestShared";
 
 /* ───────────────────────── helpers ───────────────────────── */
 
@@ -328,6 +329,37 @@ function ProgressPhotos({ photos, onView }) {
   );
 }
 
+/** Ceklis jenis pakaian kiloan oleh Tim Setrika / Tim Packing: ✓ sesuai, ✗ tidak sesuai (jumlah ditemukan) */
+function KgCheckList({ checks }) {
+  if (!checks?.length) return null;
+  const wrong = checks.filter((c) => !c.is_match);
+  return (
+    <details className="group mt-1.5 overflow-hidden rounded-lg border border-slate-200 bg-white" open={wrong.length > 0}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] font-bold text-slate-700">
+        <span>Ceklis jenis pakaian</span>
+        <span className="flex items-center gap-1.5 tabular-nums">
+          <span className="text-emerald-600">{checks.length - wrong.length} ✓</span>
+          {wrong.length > 0 && <span className="text-red-600">{wrong.length} ✗</span>}
+          <HiOutlineChevronDown className="h-3.5 w-3.5 text-slate-400 transition-transform group-open:rotate-180" />
+        </span>
+      </summary>
+      <div className="divide-y divide-slate-100 border-t border-slate-100">
+        {checks.map((c, i) => (
+          <div key={i} className={cn("flex items-center justify-between gap-2 px-2.5 py-1 text-[11px]", !c.is_match && "bg-red-50")}>
+            <span className={cn("flex items-center gap-1.5", c.is_match ? "text-slate-700" : "font-semibold text-red-800")}>
+              <span className={cn("font-black", c.is_match ? "text-emerald-600" : "text-red-600")}>{c.is_match ? "✓" : "✗"}</span>
+              {c.item_name}
+            </span>
+            <span className={cn("tabular-nums font-bold", c.is_match ? "text-slate-600" : "text-red-700")}>
+              {c.is_match ? `${c.expected_qty} pcs` : `ditemukan ${c.actual_qty} dari ${c.expected_qty} pcs`}
+            </span>
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 function ItemProgressTimeline({ workers, onViewPhoto }) {
   if (!workers?.length) {
     return (
@@ -364,7 +396,12 @@ function ItemProgressTimeline({ workers, onViewPhoto }) {
                   {fmtQty(w.qty)} {String(w.unit || "").toLowerCase()}
                 </span>
               )}
-              {w.qc_status && (
+              {w.status === "skipped" && (
+                <Chip className="border-amber-200 bg-amber-50 text-amber-800" title="Tahap ini dilewati — item langsung di-QC tahap berikutnya">
+                  Dilewati
+                </Chip>
+              )}
+              {w.qc_status && w.status !== "skipped" && (
                 <Chip className={w.qc_status === "aman" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-amber-200 bg-amber-50 text-amber-800"}>
                   QC {w.qc_status}
                   {w.qc_decision ? ` · ${w.qc_decision}` : ""}
@@ -372,7 +409,8 @@ function ItemProgressTimeline({ workers, onViewPhoto }) {
               )}
               <span className="ml-auto text-[10px] text-slate-400 tabular-nums">{fmtDate(w.completed_at)}</span>
             </div>
-            {hasText(w.notes) && <p className="mt-0.5 text-[11px] text-slate-500">{w.notes}</p>}
+            {hasText(w.notes) && <p className="mt-0.5 whitespace-pre-line text-[11px] text-slate-500">{w.notes}</p>}
+            <KgCheckList checks={w.kg_checks} />
             <ProgressPhotos photos={w.photos} onView={onViewPhoto} />
           </li>
         );
@@ -381,15 +419,22 @@ function ItemProgressTimeline({ workers, onViewPhoto }) {
   );
 }
 
+// Nama tahap kiloan sama dengan Waschen Mobile
+const KILOAN_STAGE_LABELS = { frontliner: "Frontliner", washing: "Tim Cuci", ironing: "Tim Setrika", packing: "Tim Packing" };
+
 /** Pemantauan kiloan: jumlah per plastik tiap tahap + rincian jenis pakaian per plastik */
 function KiloanBagMonitor({ bagHistory = [], kgItems = [] }) {
   if (!bagHistory.length && !kgItems.length) return null;
   const bagNos = [...new Set([...bagHistory.flatMap((h) => h.bags.map((b) => Number(b.bag_no))), ...kgItems.map((k) => Number(k.bag_no))])].sort((a, b) => a - b);
   const qtyOf = (h, no) => h.bags.find((b) => Number(b.bag_no) === no)?.qty_pcs;
+  const stageTotal = (h) => h.bags.reduce((s, b) => s + Number(b.qty_pcs || 0), 0);
   const fl = bagHistory.find((h) => h.stage === "frontliner");
 
   return (
     <div className="space-y-2">
+      {bagHistory.length > 0 && (
+        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Riwayat quantity</p>
+      )}
       {bagHistory.length > 0 && (
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
           <table className="w-full text-xs">
@@ -406,22 +451,24 @@ function KiloanBagMonitor({ bagHistory = [], kgItems = [] }) {
               {bagHistory.map((h) => (
                 <tr key={h.stage}>
                   <td className="px-2.5 py-1.5">
-                    <p className="font-semibold text-slate-800">{h.stage_label}</p>
+                    <p className="font-semibold text-slate-800">{KILOAN_STAGE_LABELS[h.stage] || h.stage_label}</p>
                     <p className="text-[10px] text-slate-400">{fmtEmployeeName(h.employee_name)} · {fmtDate(h.completed_at)}</p>
                   </td>
-                  {bagNos.map((no) => {
-                    const q = qtyOf(h, no);
-                    const ref = fl && h !== fl ? qtyOf(fl, no) : undefined;
-                    const mismatch = ref != null && q != null && Number(q) !== Number(ref);
+                  {/* Sama dengan Waschen Mobile: hanya Frontliner yang menghitung per plastik, tahap lain total saja */}
+                  {bagNos.map((no) => (
+                    <td key={no} className="px-2 py-1.5 text-center font-bold tabular-nums text-slate-800">
+                      {h.stage === "frontliner" ? (qtyOf(h, no) ?? "—") : "—"}
+                    </td>
+                  ))}
+                  {(() => {
+                    const total = stageTotal(h);
+                    const mismatch = fl && h !== fl && total !== stageTotal(fl);
                     return (
-                      <td key={no} className={cn("px-2 py-1.5 text-center font-bold tabular-nums", mismatch ? "text-amber-600" : "text-slate-800")} title={mismatch ? `Beda dengan frontliner (${ref})` : undefined}>
-                        {q ?? "—"}
+                      <td className={cn("px-2 py-1.5 text-center font-bold tabular-nums", mismatch ? "text-amber-600" : "text-[#5f1340]")} title={mismatch ? `Beda dengan Frontliner (${stageTotal(fl)})` : undefined}>
+                        {total}
                       </td>
                     );
-                  })}
-                  <td className="px-2 py-1.5 text-center font-bold tabular-nums text-[#5f1340]">
-                    {h.bags.reduce((s, b) => s + Number(b.qty_pcs || 0), 0)}
-                  </td>
+                  })()}
                 </tr>
               ))}
             </tbody>
@@ -434,7 +481,7 @@ function KiloanBagMonitor({ bagHistory = [], kgItems = [] }) {
           <p className="text-[11px] font-semibold text-slate-500">
             Jenis pakaian
             {kgItems[0]?.source_label
-              ? ` — dirinci ${kgItems[0].source_label}${kgItems[0].source_employee_name ? ` (${fmtEmployeeName(kgItems[0].source_employee_name)})` : ""}`
+              ? ` — dirinci ${KILOAN_STAGE_LABELS[kgItems[0].source_stage] || kgItems[0].source_label}${kgItems[0].source_employee_name ? ` (${fmtEmployeeName(kgItems[0].source_employee_name)})` : ""}`
               : ""}
           </p>
           <div className="grid gap-1.5 sm:grid-cols-2">
@@ -469,10 +516,57 @@ function KiloanBagMonitor({ bagHistory = [], kgItems = [] }) {
   );
 }
 
-function ItemCard({ item, index, saving, onStatusChange, open, onToggle, onViewPhoto }) {
-  // Foto kondisi item (bisa >1); fallback foto tunggal lama
+/** Item dikerjakan di outlet lain (Distribusi Drop Point): production_outlet_id terisi. */
+const isDistributed = (item) => Number(item.production_outlet_id) > 0;
+
+/** Keterangan outlet pengerja + siapa & kapan mendistribusikan. */
+function ProductionOutletNote({ item, notaOutletName }) {
+  if (Number(item.is_production) === 0) return null;
+  const distributed = isDistributed(item);
+  return (
+    <div className={cn("rounded-lg border px-2.5 py-2 text-[11px]", distributed ? "border-indigo-200 bg-indigo-50 text-indigo-900" : "border-slate-200 bg-white text-slate-600")}>
+      <p className="flex items-center gap-1.5">
+        <HiOutlineBuildingStorefront className="h-3.5 w-3.5 shrink-0" />
+        <span className="font-bold">Dikerjakan di:</span>
+        {distributed
+          ? `${item.production_outlet_name || "Outlet lain"}${item.production_outlet_code ? ` (${item.production_outlet_code})` : ""}`
+          : `${notaOutletName || "outlet nota"} (outlet nota, tidak didistribusikan)`}
+      </p>
+      {distributed && (
+        <p className="mt-0.5 pl-5 text-indigo-900/80">
+          Didistribusikan dari {notaOutletName || "outlet nota"}
+          {item.production_assigned_by_name ? <> oleh <b>{fmtEmployeeName(item.production_assigned_by_name)}</b></> : " (oleh admin)"}
+          {item.production_assigned_at ? <> pada <b>{fmtDate(item.production_assigned_at)}</b></> : null}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Ringkasan di kepala nota: berapa item dikerjakan di outlet lain. */
+function ProductionOutletSummary({ items = [] }) {
+  const groups = new Map();
+  for (const it of items) {
+    if (!isDistributed(it)) continue;
+    const k = Number(it.production_outlet_id);
+    const g = groups.get(k) || { name: it.production_outlet_name || it.production_outlet_code, count: 0 };
+    g.count += 1;
+    groups.set(k, g);
+  }
+  if (!groups.size) return null;
+  const total = items.filter((it) => Number(it.is_production) !== 0).length;
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-indigo-300/50 bg-indigo-400/25 px-2.5 py-0.5 text-[11px] font-bold text-indigo-50">
+      <HiOutlineBuildingStorefront className="h-3.5 w-3.5" />
+      Dikerjakan di {[...groups.values()].map((g) => `${g.name} (${g.count}/${total} item)`).join(" · ")}
+    </span>
+  );
+}
+
+function ItemCard({ item, index, saving, onStatusChange, open, onToggle, onViewPhoto, notaOutletName }) {
+  // Foto kondisi item (bisa >1) diunggah frontliner lewat POS → dilayani pos.mywaschen.com; fallback foto tunggal lama
   const photos = (Array.isArray(item.photos) && item.photos.length ? item.photos : item.photo_url ? [{ photo_url: item.photo_url }] : [])
-    .map((p) => waschenUploadUrl(p.photo_url))
+    .map((p) => waschenPosUploadUrl(p.photo_url))
     .filter(Boolean);
   const methodCode = item.laundry_method_code || (Number(item.laundry_method_id) === 2 ? "DC" : "WC");
   const methodName = item.laundry_method_name || (Number(item.laundry_method_id) === 2 ? "Dry Clean" : "Wet Clean");
@@ -504,6 +598,25 @@ function ItemCard({ item, index, saving, onStatusChange, open, onToggle, onViewP
               <span>·</span>
               <span className="font-semibold tabular-nums text-slate-700">{fmtIDR(item.subtotal)}</span>
               <span className={cn("rounded px-1 text-[9px] font-black", methodCode === "DC" ? "bg-violet-100 text-violet-700" : "bg-sky-100 text-sky-700")}>{methodCode}</span>
+              {Number(item.is_cleanox) === 1 && (
+                <span className="rounded px-1 text-[9px] font-black bg-cyan-100 text-cyan-800" title="Item Cleanox">Cleanox</span>
+              )}
+              {hasText(item.parfume_name) && (
+                <Chip className="border-fuchsia-200 bg-fuchsia-50 text-fuchsia-700" title="Parfum item">
+                  {item.parfume_name}
+                  {Number(item.parfume_price) > 0 ? ` +${fmtIDR(item.parfume_price)}` : ""}
+                </Chip>
+              )}
+              {Number(item.is_go_green) === 1 && (
+                <Chip className="border-emerald-200 bg-emerald-50 text-emerald-700" title="Kemasan Go-Green Waschen">
+                  Go-Green{Number(item.go_green_discount) > 0 ? ` −${fmtIDR(item.go_green_discount)}` : ""}
+                </Chip>
+              )}
+              {isDistributed(item) && (
+                <Chip className="border-indigo-200 bg-indigo-50 text-indigo-800" title={`Dikerjakan di ${item.production_outlet_name || "outlet lain"}`}>
+                  Dikerjakan di {item.production_outlet_code || item.production_outlet_name}
+                </Chip>
+              )}
               {Number(item.has_finding) === 1 && <Chip className="border-amber-200 bg-amber-50 text-amber-800">Temuan</Chip>}
               {Number(item.is_on_hold) === 1 && <Chip className="border-rose-200 bg-rose-50 text-rose-700">Hold</Chip>}
               {photoCount > 0 && (
@@ -608,6 +721,8 @@ function ItemCard({ item, index, saving, onStatusChange, open, onToggle, onViewP
             </div>
           </div>
 
+          <ProductionOutletNote item={item} notaOutletName={notaOutletName} />
+
           <KiloanBagMonitor bagHistory={item.bag_history} kgItems={item.kg_items} />
 
           <div>
@@ -693,10 +808,55 @@ export default function DetailTransaction() {
   const order = data?.order;
   const items = useMemo(() => data?.items || [], [data]);
   const paymentLogs = data?.paymentLogs || [];
+  // Split payment: rincian per metode dari log pembayaran aktif (>1 metode = split)
+  const methodBreakdown = (() => {
+    const map = new Map();
+    paymentLogs.forEach((l) => {
+      if (l.log_type === "Dibatalkan" || !(Number(l.amount) > 0) || !l.payment_method) return;
+      map.set(l.payment_method, (map.get(l.payment_method) || 0) + Number(l.amount));
+    });
+    return [...map.entries()].map(([method, amount]) => ({ method, amount }));
+  })();
+  const isSplitPayment = methodBreakdown.length > 1;
+  const splitTagOf = (log) => String(log?.notes || "").match(/split (\d+)\/(\d+)/i);
   const remaining = Math.max(0, (order?.grandTotal || 0) - (order?.paidAmount || 0));
+  // Semua bukti bayar per pembayaran (tr_payment_log); bukti nota lama yang belum tertaut ke log ikut ditampilkan
+  const proofGallery = (() => {
+    const list = [];
+    paymentLogs.forEach((l) => {
+      if (!l.payment_proof_url) return;
+      const url = waschenPosUploadUrl(l.payment_proof_url);
+      const voided = l.log_type === "Dibatalkan";
+      // Sama dengan POS: pembayaran lewat Pelunasan Gabungan diberi label "· Gabungan"
+      const type = `${voided ? "Dibatalkan" : l.log_type || "Bayar"}${l.batch_no ? " · Gabungan" : ""}`;
+      list.push({
+        key: `log-${l.id}`, url, voided,
+        isImage: /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(url),
+        short: `${type} ${fmtIDR(l.amount)}`,
+        title: `Bukti ${type} — ${fmtIDR(l.amount)} · ${fmtDate(l.created_at)}`,
+      });
+    });
+    if (order?.paymentProofUrl && !paymentLogs.some((l) => l.payment_proof_url === order.paymentProofUrl)) {
+      const url = waschenPosUploadUrl(order.paymentProofUrl);
+      list.push({
+        key: "nota", url, voided: false,
+        isImage: /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(url),
+        short: "Bukti nota",
+        title: "Bukti pembayaran nota",
+      });
+    }
+    return list;
+  })();
   const paidPct = order?.grandTotal ? Math.min(100, Math.round(((order.paidAmount || 0) / order.grandTotal) * 100)) : 0;
   const cancelled = Number(order?.workStatus) <= 0 && order != null;
-  const pricing = getNotaPricing(order);
+  // Phase 20: parfum per item (+) & Kemasan Go-Green (−) dari snapshot tr_transaction_detail
+  const pricing = getNotaPricing(
+    order && {
+      ...order,
+      parfumeTotal: items.reduce((s, it) => s + (Number(it.parfume_price) || 0), 0),
+      goGreenTotal: items.reduce((s, it) => s + (Number(it.go_green_discount) || 0), 0),
+    },
+  );
 
   const visibleItems = useMemo(() => {
     if (!stepFilter) return items;
@@ -727,7 +887,7 @@ export default function DetailTransaction() {
         className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 transition-colors hover:text-[#5f1340]"
       >
         <HiOutlineArrowLeft className="h-4 w-4" />
-        Kembali ke Riwayat
+        {location.state?.backLabel || "Kembali ke Riwayat"}
       </button>
 
       {/* ── Hero ── */}
@@ -770,6 +930,7 @@ export default function DetailTransaction() {
                 {fmtDate(order.orderDate)}
               </span>
               <PaymentTone status={order.paymentStatus} onDark />
+              <ProductionOutletSummary items={items} />
               {pricing.isExpress && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/50 bg-amber-400/25 px-2.5 py-0.5 text-[11px] font-bold text-amber-100">
                   <HiOutlineBolt className="h-3.5 w-3.5" />
@@ -786,6 +947,11 @@ export default function DetailTransaction() {
                 <span className="inline-flex items-center gap-1 rounded-full border border-orange-300/40 bg-orange-400/20 px-2.5 py-0.5 text-[11px] font-bold text-orange-100">
                   <HiOutlineTruck className="h-3.5 w-3.5" />
                   Diantar
+                </span>
+              )}
+              {order.isCompliment && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-cyan-300/40 bg-cyan-400/20 px-2.5 py-0.5 text-[11px] font-bold text-cyan-50" title="Dibayar dengan Potong Saldo Kompensasi/Partnership/KOL — tidak masuk revenue">
+                  Compliment
                 </span>
               )}
             </p>
@@ -814,18 +980,21 @@ export default function DetailTransaction() {
 
       {error && <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
 
+      <DeleteRequestPanel order={order} onChanged={() => load(true)} />
+
       {loading && !data ? (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="space-y-3">
+        <div className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
+          <div className="space-y-3 lg:order-2">
             <div className="h-28 animate-pulse rounded-2xl bg-slate-200" />
             <div className="h-64 animate-pulse rounded-2xl bg-slate-200" />
           </div>
-          <div className="h-96 animate-pulse rounded-2xl bg-slate-200" />
+          <div className="h-96 animate-pulse rounded-2xl bg-slate-200 lg:order-1" />
         </div>
       ) : order ? (
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-          {/* ── Kolom utama ── */}
-          <div className="min-w-0 space-y-4">
+        /* Desktop: rincian nota di kiri, item di kanan; HP: item tetap di atas */
+        <div className="grid items-start gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
+          {/* ── Kolom utama (item) ── */}
+          <div className="min-w-0 space-y-4 lg:order-2">
             <FlowStepper items={items} workStatus={order.workStatus} activeFilter={stepFilter} onFilter={setStepFilter} cancelled={cancelled} />
 
             <Card
@@ -876,6 +1045,7 @@ export default function DetailTransaction() {
                       open={openIds.has(item.id)}
                       onToggle={() => toggleItem(item.id)}
                       onViewPhoto={setPhotoViewer}
+                      notaOutletName={order?.branch || order?.outletName}
                     />
                   ))}
                 </ul>
@@ -893,8 +1063,8 @@ export default function DetailTransaction() {
             </Card>
           </div>
 
-          {/* ── Sidebar ── */}
-          <aside className="space-y-4 lg:sticky lg:top-4">
+          {/* ── Sidebar (rincian nota) ── */}
+          <aside className="space-y-4 lg:order-1 lg:sticky lg:top-4">
             {/* QR */}
             <Card bodyClassName="p-0">
               <button
@@ -926,10 +1096,10 @@ export default function DetailTransaction() {
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total tagihan</p>
                   <p className="mt-0.5 text-2xl font-black tracking-tight text-slate-900 tabular-nums">{fmtIDR(order.grandTotal)}</p>
-                  {pricing.hasPromo && (
+                  {(pricing.hasPromo || pricing.hasGoGreen) && (
                     <p className="mt-0.5 text-xs text-slate-400">
-                      <span className="line-through tabular-nums">{fmtIDR(pricing.original)}</span>
-                      <span className="ml-1.5 font-bold text-emerald-700">hemat {fmtIDR(pricing.discount)}</span>
+                      <span className="line-through tabular-nums">{fmtIDR(pricing.original + pricing.goGreenTotal)}</span>
+                      <span className="ml-1.5 font-bold text-emerald-700">hemat {fmtIDR(pricing.saved)}</span>
                     </p>
                   )}
                 </div>
@@ -937,32 +1107,57 @@ export default function DetailTransaction() {
               </div>
               {pricing.showBreakdown && (
                 <div className="mt-3 space-y-1 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5 text-xs">
-                  {pricing.hasSurcharge && (
+                  {(pricing.hasSurcharge || pricing.hasParfume || pricing.hasGoGreen) && (
                     <>
                       <div className="flex justify-between gap-3">
                         <span className="text-slate-500">Subtotal layanan</span>
                         <span className="font-semibold text-slate-800 tabular-nums">{fmtIDR(pricing.subtotal)}</span>
                       </div>
-                      <div className="flex justify-between gap-3">
-                        <span className="inline-flex items-center gap-1 text-amber-700">
-                          <HiOutlineBolt className="h-3.5 w-3.5" />
-                          Biaya express
-                        </span>
-                        <span className="font-semibold text-amber-700 tabular-nums">+{fmtIDR(pricing.surcharge)}</span>
-                      </div>
+                      {pricing.hasSurcharge && (
+                        <div className="flex justify-between gap-3">
+                          <span className="inline-flex items-center gap-1 text-amber-700">
+                            <HiOutlineBolt className="h-3.5 w-3.5" />
+                            Biaya express
+                          </span>
+                          <span className="font-semibold text-amber-700 tabular-nums">+{fmtIDR(pricing.surcharge)}</span>
+                        </div>
+                      )}
+                      {pricing.hasParfume && (
+                        <div className="flex justify-between gap-3">
+                          <span className="text-fuchsia-700">Parfum</span>
+                          <span className="font-semibold text-fuchsia-700 tabular-nums">+{fmtIDR(pricing.parfumeTotal)}</span>
+                        </div>
+                      )}
+                      {pricing.hasGoGreen && (
+                        <div className="flex justify-between gap-3">
+                          <span className="text-emerald-700">Kemasan Go-Green</span>
+                          <span className="font-semibold text-emerald-700 tabular-nums">−{fmtIDR(pricing.goGreenTotal)}</span>
+                        </div>
+                      )}
                     </>
                   )}
                   <div className="flex justify-between gap-3">
                     <span className="text-slate-500">Harga normal</span>
                     <span className="font-semibold text-slate-800 tabular-nums">{fmtIDR(pricing.original)}</span>
                   </div>
-                  {pricing.hasPromo && (
+                  {pricing.hasManualPromo && (
                     <div className="flex justify-between gap-3">
                       <span className="inline-flex min-w-0 items-center gap-1 text-emerald-700">
                         <HiOutlineTicket className="h-3.5 w-3.5 shrink-0" />
                         <span className="truncate" title={pricing.promoName}>Promo {pricing.promoName}</span>
                       </span>
-                      <span className="shrink-0 font-semibold text-emerald-700 tabular-nums">−{fmtIDR(pricing.discount)}</span>
+                      <span className="shrink-0 font-semibold text-emerald-700 tabular-nums">−{fmtIDR(pricing.manualDiscount)}</span>
+                    </div>
+                  )}
+                  {pricing.hasMemberPromo && (
+                    <div className="flex justify-between gap-3">
+                      <span className="inline-flex min-w-0 items-center gap-1 text-emerald-700">
+                        <HiOutlineTicket className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate" title={pricing.memberPromoName}>
+                          {/^promo member/i.test(pricing.memberPromoName) ? pricing.memberPromoName : `Promo Member ${pricing.memberPromoName}`}
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-semibold text-emerald-700 tabular-nums">−{fmtIDR(pricing.memberDiscount)}</span>
                     </div>
                   )}
                   <div className="flex justify-between gap-3 border-t border-dashed border-slate-200 pt-1.5">
@@ -986,7 +1181,22 @@ export default function DetailTransaction() {
               </div>
               {(hasText(order.paymentMethod) || Number(order.changeAmount) > 0) && (
                 <div className="mt-3 space-y-1 border-t border-dashed border-slate-200 pt-3 text-xs">
-                  {hasText(order.paymentMethod) && (
+                  {isSplitPayment ? (
+                    <div className="space-y-1">
+                      <div className="flex justify-between gap-3">
+                        <span className="text-slate-500">Metode</span>
+                        <span className="rounded bg-[#5f1340]/10 px-1.5 py-px text-[10px] font-black text-[#5f1340]">
+                          Split {methodBreakdown.length} metode
+                        </span>
+                      </div>
+                      {methodBreakdown.map((m) => (
+                        <div key={m.method} className="flex justify-between gap-3 pl-3">
+                          <span className="text-slate-600">{m.method}</span>
+                          <span className="font-semibold tabular-nums text-slate-800">{fmtIDR(m.amount)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : hasText(order.paymentMethod) && (
                     <div className="flex justify-between gap-3">
                       <span className="text-slate-500">Metode</span>
                       <span className="text-right font-semibold text-slate-800">{order.paymentMethod}</span>
@@ -1092,23 +1302,148 @@ export default function DetailTransaction() {
 
             {/* Riwayat pembayaran */}
             <Card title="Riwayat pembayaran" icon={HiOutlineBanknotes} bodyClassName="px-4 py-3">
+              {/* Ringkasan bayar + semua bukti dalam satu baris, klik = modal */}
+              {paymentLogs.length > 0 && (
+                <div className="mb-3 grid grid-cols-3 gap-1.5 text-center">
+                  <div className="rounded-lg bg-slate-50 px-1.5 py-1.5">
+                    <p className="text-[9px] font-bold uppercase text-slate-400">Tagihan</p>
+                    <p className="text-[11px] font-black tabular-nums text-slate-800">{fmtIDR(order.grandTotal)}</p>
+                  </div>
+                  <div className="rounded-lg bg-emerald-50 px-1.5 py-1.5">
+                    <p className="text-[9px] font-bold uppercase text-emerald-600">Dibayar</p>
+                    <p className="text-[11px] font-black tabular-nums text-emerald-800">{fmtIDR(order.paidAmount)}</p>
+                  </div>
+                  <div className={cn("rounded-lg px-1.5 py-1.5", remaining > 0 ? "bg-rose-50" : "bg-slate-50")}>
+                    <p className={cn("text-[9px] font-bold uppercase", remaining > 0 ? "text-rose-500" : "text-slate-400")}>Sisa</p>
+                    <p className={cn("text-[11px] font-black tabular-nums", remaining > 0 ? "text-rose-700" : "text-slate-500")}>{fmtIDR(remaining)}</p>
+                  </div>
+                </div>
+              )}
+              {paymentLogs
+                .filter((l, i, arr) => l.batch_no && l.log_type !== "Dibatalkan" && arr.findIndex((x) => x.batch_no === l.batch_no) === i)
+                .map((log) => {
+                  const others = (log.batch_notas || []).filter((n) => !n.is_self);
+                  const isJoinan = (log.batch_notas || []).some((n) => log.batch_payer_id && Number(n.customer_id) !== Number(log.batch_payer_id));
+                  return (
+                    <div key={`batch-${log.id}`} className="mb-3 rounded-xl border border-[#5f1340]/25 bg-[#5f1340]/[0.04] p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-[#5f1340]">Pelunasan Gabungan</span>
+                        <span className="text-[10px] font-bold text-slate-500">#{log.batch_no}</span>
+                      </div>
+                      <p className="mt-1 text-xs font-bold leading-snug text-slate-800">
+                        Nota ini {log.log_type === "DP" ? "dibayar" : "Lunas"} dengan Pelunasan Gabungan bersama{" "}
+                        {others.length ? others.map((n, i) => (
+                          <span key={n.transaction_id}>
+                            {i > 0 && (i === others.length - 1 ? " dan " : ", ")}
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/my-waschen/transactions/${encodeURIComponent(n.order_no)}`, { state: location.state })}
+                              className="font-black text-[#5f1340] underline underline-offset-2 hover:text-[#4a0f32]"
+                            >
+                              {n.order_no}
+                            </button>
+                          </span>
+                        )) : "nota lain"}
+                        .
+                      </p>
+                      {isJoinan && log.batch_payer_name && (
+                        <p className="mt-1.5 inline-flex rounded-lg bg-amber-100 px-2 py-1 text-[11px] font-black text-amber-800">
+                          {log.batch_paid_by_other ? `Dibayarkan oleh ${log.batch_payer_name}` : `Pembayar: ${log.batch_payer_name} (joinan)`}
+                        </p>
+                      )}
+                      <div className="mt-2 space-y-0.5 text-[11px] text-slate-600">
+                        {(log.batch_notas || []).map((n) => (
+                          <div key={n.transaction_id} className="flex justify-between gap-2">
+                            <span className={n.is_self ? "font-black text-slate-800" : ""}>
+                              {n.order_no}{n.is_self ? " (nota ini)" : ""}
+                              {isJoinan && n.customer_name ? <span className="font-medium text-slate-400"> · {n.customer_name}</span> : null}
+                            </span>
+                            <span className="font-bold tabular-nums">{fmtIDR(n.allocated_amount)}</span>
+                          </div>
+                        ))}
+                        <div className="flex justify-between gap-2 border-t border-[#5f1340]/15 pt-1 font-black text-[#5f1340]">
+                          <span>Total dibayar{log.payment_method ? ` · ${log.payment_method}` : ""}</span>
+                          <span className="tabular-nums">{fmtIDR(log.batch_total)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              {proofGallery.length > 0 && (
+                <div className="mb-3">
+                  <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Bukti pembayaran ({proofGallery.length})</p>
+                  <div className="flex gap-2 overflow-x-auto pb-1">
+                    {proofGallery.map((p) => (
+                      <button
+                        key={p.key}
+                        type="button"
+                        onClick={() => setPhotoViewer({ url: p.url, label: p.title })}
+                        className="w-[76px] shrink-0 text-left"
+                        title={p.title}
+                      >
+                        <span className="block h-[76px] w-[76px] overflow-hidden rounded-lg border border-slate-200 bg-white transition hover:border-[#5f1340]/40">
+                          {p.isImage
+                            ? <img src={p.url} alt={p.title} loading="lazy" className={cn("h-full w-full object-cover", p.voided && "opacity-50 grayscale")} />
+                            : <span className="flex h-full w-full items-center justify-center text-[10px] font-black text-rose-600">PDF</span>}
+                        </span>
+                        <span className={cn("mt-0.5 block truncate text-[9px] font-bold", p.voided ? "text-slate-400 line-through" : "text-slate-600")}>{p.short}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {paymentLogs.length === 0 ? (
                 <p className="py-3 text-center text-xs text-slate-400">Belum ada log pembayaran</p>
               ) : (
                 <ol className="relative ml-1.5 space-y-3 border-l-2 border-slate-100 pl-4">
-                  {paymentLogs.map((log) => {
-                    const isPay = Number(log.amount) > 0;
+                  {paymentLogs.map((log, idx) => {
+                    const voided = log.log_type === "Dibatalkan";
+                    const isPay = Number(log.amount) > 0 && !voided;
+                    // Bukti per pembayaran (tr_payment_log). Data lama: bukti hanya di nota → pembayaran aktif terakhir.
+                    const isLastActive = isPay && paymentLogs.slice(idx + 1).every((l) => l.log_type === "Dibatalkan" || !(Number(l.amount) > 0));
+                    const rawProof = log.payment_proof_url
+                      || (isLastActive && order.paymentProofUrl && !paymentLogs.some((l) => l.payment_proof_url === order.paymentProofUrl)
+                        ? order.paymentProofUrl : null);
+                    const proofUrl = rawProof ? waschenPosUploadUrl(rawProof) : null;
+                    const proofIsImage = /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(proofUrl || "");
                     return (
                       <li key={log.id || `${log.log_type}-${log.created_at}`} className="relative">
-                        <span className={cn("absolute -left-[22px] top-1 h-3 w-3 rounded-full border-2 border-white", isPay ? "bg-emerald-500" : "bg-amber-400")} />
+                        <span className={cn("absolute -left-[22px] top-1 h-3 w-3 rounded-full border-2 border-white", voided ? "bg-slate-300" : isPay ? "bg-emerald-500" : "bg-amber-400")} />
                         <div className="flex items-baseline justify-between gap-2">
-                          <p className="text-xs font-bold text-slate-800">{log.log_type || "Bayar"}</p>
-                          <p className={cn("text-xs font-bold tabular-nums", isPay ? "text-emerald-700" : "text-slate-400")}>{fmtIDR(log.amount)}</p>
+                          <p className={cn("text-xs font-bold", voided ? "text-slate-400" : "text-slate-800")}>
+                            {voided ? "Pembayaran Dibatalkan" : log.log_type || "Bayar"}
+                            {log.batch_no && <span className="ml-1.5 rounded bg-[#5f1340]/10 px-1.5 py-px text-[9px] font-black text-[#5f1340]">Gabungan</span>}
+                            {splitTagOf(log) && (
+                              <span className="ml-1.5 rounded bg-sky-100 px-1.5 py-px text-[9px] font-black text-sky-700">
+                                Split {splitTagOf(log)[1]}/{splitTagOf(log)[2]}
+                              </span>
+                            )}
+                          </p>
+                          <p className={cn("text-xs font-bold tabular-nums", voided ? "text-slate-400 line-through" : isPay ? "text-emerald-700" : "text-slate-400")}>{fmtIDR(log.amount)}</p>
                         </div>
                         <p className="text-[11px] text-slate-500">
                           {[log.payment_method, log.cashier_name ? fmtEmployeeName(log.cashier_name) : null].filter(Boolean).join(" · ") || "—"}
                         </p>
                         <p className="text-[10px] text-slate-400">{fmtDate(log.created_at)}</p>
+                        {proofUrl ? (
+                          <button
+                            type="button"
+                            onClick={() => setPhotoViewer({ url: proofUrl, label: `Bukti ${voided ? "pembayaran dibatalkan" : log.log_type || "bayar"} — ${fmtIDR(log.amount)}` })}
+                            className="mt-1.5 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-1 pr-2.5 text-[10px] font-bold text-[#5f1340] transition hover:border-[#5f1340]/40"
+                            title="Lihat bukti pembayaran"
+                          >
+                            {proofIsImage ? (
+                              <img src={proofUrl} alt="Bukti pembayaran" loading="lazy" className="h-10 w-10 rounded-md object-cover" />
+                            ) : (
+                              <span className="flex h-10 w-10 items-center justify-center rounded-md bg-slate-50 text-[9px] font-black text-slate-500">PDF</span>
+                            )}
+                            Lihat bukti
+                          </button>
+                        ) : isPay ? (
+                          <p className="mt-1 text-[10px] italic text-slate-400">
+                            {/^potong saldo/i.test(String(log.payment_method || "")) ? "Potong saldo (tanpa bukti)" : "Tanpa bukti"}
+                          </p>
+                        ) : null}
                       </li>
                     );
                   })}

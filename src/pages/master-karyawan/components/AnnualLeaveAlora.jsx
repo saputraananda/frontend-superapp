@@ -7,6 +7,7 @@ import {
 	HiOutlineXMark,
 } from "react-icons/hi2";
 import { api } from "../../../lib/api";
+import { hoursToHM } from "../utils/formatDuration";
 
 const LIMIT_OPTIONS = [20, 50, 100];
 
@@ -27,7 +28,7 @@ function generatePages(current, total) {
 }
 
 function hoursLabel(value) {
-	return `${Number(value || 0).toLocaleString("id-ID", { maximumFractionDigits: 2 })} jam`;
+	return hoursToHM(Number(value || 0));
 }
 
 const MODAL_META = {

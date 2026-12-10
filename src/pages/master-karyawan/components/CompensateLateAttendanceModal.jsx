@@ -7,6 +7,7 @@ import {
 	HiOutlineShieldCheck,
 } from "react-icons/hi2";
 import { api } from "../../../lib/api";
+import { hoursToHM } from "../utils/formatDuration";
 
 function formatDateOnly(value) {
 	if (!value) return "-";
@@ -168,11 +169,11 @@ export default function CompensateLateAttendanceModal({ item, onClose, onSaved }
 							<div className="mt-2 pt-2 border-t border-amber-200/60 flex items-center justify-between text-xs">
 								<span className="text-amber-800 font-medium">Saldo yang Dibutuhkan:</span>
 								<span className="font-extrabold text-amber-900 text-base">
-									{hoursNeeded} jam
+									{hoursToHM(hoursNeeded)}
 								</span>
 							</div>
 							<p className="mt-1 text-[11px] text-amber-700/80">
-								*Dihitung proporsional: {item.late_minutes || 0} menit / 60 = {hoursNeeded} jam
+								*Dihitung proporsional: {item.late_minutes || 0} menit = {hoursToHM(hoursNeeded)}
 							</p>
 						</div>
 
@@ -210,7 +211,7 @@ export default function CompensateLateAttendanceModal({ item, onClose, onSaved }
 												<p className="text-[11px] text-slate-500">
 													Tersedia:{" "}
 													<span className="font-semibold text-sky-700">
-														{info?.usable_replace_off_hours ?? 0} jam
+														{hoursToHM(info?.usable_replace_off_hours ?? 0)}
 													</span>
 												</p>
 											</div>
@@ -251,7 +252,7 @@ export default function CompensateLateAttendanceModal({ item, onClose, onSaved }
 												<p className="text-[11px] text-slate-500">
 													Tersedia:{" "}
 													<span className="font-semibold text-purple-700">
-														{info?.usable_overtime_hours ?? 0} jam
+														{hoursToHM(info?.usable_overtime_hours ?? 0)}
 													</span>
 												</p>
 											</div>

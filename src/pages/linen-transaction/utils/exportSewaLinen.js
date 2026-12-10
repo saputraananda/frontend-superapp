@@ -96,14 +96,20 @@ function safeSheetName(name, usedNames) {
   return candidate;
 }
 
-/** Stok awal = stok RS sekarang dikurangi mutasi BAST sejak awal periode. */
-export function computeSewaBill({ stockNow, movements, usageQty, price, startDate, endDate, breakpoints = [] }) {
+/**
+ * Stok awal periode.
+ * bastBased (RS sudah memakai BAST): stok hanya dari BAST -> stok awal = total BAST sebelum periode (sebelum BAST pertama = 0).
+ * Selain itu (RS belum memakai BAST): stok input sekarang dikurangi mutasi BAST sejak awal periode.
+ */
+export function computeSewaBill({ stockNow, movements, usageQty, price, startDate, endDate, breakpoints = [], bastBased = false }) {
   const nets = new Map();
   let netFromStart = 0;
+  let netBefore = 0;
   for (const move of movements || []) {
     const date = String(move.date || "").slice(0, 10);
     const pengiriman = Number(move.pengiriman) || 0;
     const penarikan = Number(move.penarikan) || 0;
+    if (date < startDate) netBefore += pengiriman - penarikan;
     if (date >= startDate) netFromStart += pengiriman - penarikan;
     if (date < startDate || date > endDate) continue;
     const prev = nets.get(date) || { pengiriman: 0, penarikan: 0 };
@@ -112,7 +118,7 @@ export function computeSewaBill({ stockNow, movements, usageQty, price, startDat
     nets.set(date, prev);
   }
 
-  const opening = (Number(stockNow) || 0) - netFromStart;
+  const opening = bastBased ? netBefore : (Number(stockNow) || 0) - netFromStart;
   const points = [...new Set(
     [...breakpoints, ...nets.keys()].map((date) => String(date).slice(0, 10)).filter((date) => date > startDate && date <= endDate)
   )].sort();
@@ -180,6 +186,11 @@ function assertSewaBill() {
   if (pulled.opening !== 30 || pulled.segments[0].qty !== 30 || pulled.segments[1].qty !== 25) {
     throw new Error(`pull ${pulled.opening}`);
   }
+  const bastMoves = [{ date: "2026-10-26", pengiriman: 35, penarikan: 0 }, { date: "2026-11-05", pengiriman: 10, penarikan: 2 }];
+  const bastOct = computeSewaBill({ stockNow: 9, movements: bastMoves, usageQty: 0, price: 1000, startDate: "2026-10-01", endDate: "2026-10-31", bastBased: true });
+  if (bastOct.opening !== 0 || bastOct.closing !== 35) throw new Error(`bastOct ${bastOct.opening}/${bastOct.closing}`);
+  const bastNov = computeSewaBill({ stockNow: 9, movements: bastMoves, usageQty: 0, price: 1000, startDate: "2026-11-01", endDate: "2026-11-30", bastBased: true });
+  if (bastNov.opening !== 35 || bastNov.closing !== 43) throw new Error(`bastNov ${bastNov.opening}/${bastNov.closing}`);
   const plain = segmentBillFormula({ openingRef: "B7", hargaRef: "Q7", days: 31 });
   if (plain !== "B7*Q7*7.5%*31") throw new Error(plain);
   const moved = segmentBillFormula({ openingRef: "B7", hargaRef: "Q7", kirimRefs: ["C7"], tarikRefs: ["E7"], days: 12 });
@@ -237,6 +248,7 @@ export async function exportSewaLinen(rekapData, startDate, endDate) {
     if (!hospitalLinens.length) continue;
 
     const hospitalMoves = movements.filter((move) => Number(move.hospital_id) === Number(hospital.id));
+    const bastBased = Boolean(hospital.first_bast_date);
     const inPeriod = hospitalMoves.filter((move) => {
       const date = String(move.move_date).slice(0, 10);
       return date >= startDate && date <= endDate;
@@ -359,6 +371,7 @@ export async function exportSewaLinen(rekapData, startDate, endDate) {
         startDate,
         endDate,
         breakpoints,
+        bastBased,
       });
       const values = columns.map((column) => {
         if (column.key === "name") return linen.linen_display_name;
@@ -399,7 +412,7 @@ export async function exportSewaLinen(rekapData, startDate, endDate) {
         cell.border = borderAll;
         cell.alignment = { horizontal: column.key === "name" ? "left" : "center", vertical: "middle" };
         if (column.key.startsWith("pakai:") || column.key.startsWith("kirim:") || column.key.startsWith("tarik:") || column.key === "total" || column.key === "opening" || column.key === "closing") {
-          cell.numFmt = "#,##0;-;-";
+          cell.numFmt = "#,##0;-#,##0;-";
         } else if (column.key !== "name") {
           cell.numFmt = '"Rp "#,##0';
         }
@@ -424,7 +437,7 @@ export async function exportSewaLinen(rekapData, startDate, endDate) {
       cell.border = borderAll;
       cell.alignment = { horizontal: colNumber === 1 ? "left" : "center", vertical: "middle" };
       if (column.key.startsWith("pakai:") || column.key.startsWith("kirim:") || column.key.startsWith("tarik:") || ["total", "opening", "closing"].includes(column.key)) {
-        cell.numFmt = "#,##0;-;-";
+        cell.numFmt = "#,##0;-#,##0;-";
       } else if (column.key !== "name" && column.key !== "harga") {
         cell.numFmt = '"Rp "#,##0';
       }

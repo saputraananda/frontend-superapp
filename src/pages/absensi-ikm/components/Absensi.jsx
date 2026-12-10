@@ -1057,6 +1057,7 @@ function StatPill({ label, value, tone = "slate" }) {
 		rose: "bg-rose-50 border-rose-200 text-rose-700",
 		emerald: "bg-emerald-50 border-emerald-200 text-emerald-700",
 		violet: "bg-violet-50 border-violet-200 text-violet-700",
+		cyan: "bg-cyan-50 border-cyan-200 text-cyan-700",
 	};
 	return (
 		<div className={`flex flex-col items-center rounded-xl border px-3 py-2.5 ${tones[tone] ?? tones.slate}`}>
@@ -1134,7 +1135,9 @@ function EmployeeResumeModal({ emp, activePeriod, activePeriodLabel, leaveResume
 	const totalHariKerja = Math.max(0, totalPeriodDays - LIBUR_PER_CUTOFF);
 	const jamKerjaWajibMin = totalHariKerja * 8 * 60;
 	const lemburHarian = Math.max(0, kehadiran - totalHariKerja);
-	const jamLemburMin = Math.max(0, regularMin - jamKerjaWajibMin);
+	// Jam Kerja Total: 8 jam × total kehadiran; Jam Lembur = Grand Total − Jam Kerja Total
+	const jamKerjaTotalMin = kehadiran * 8 * 60;
+	const jamLemburMin = Math.max(0, grandMin - jamKerjaTotalMin);
 
 	// Keterangan
 	const hasValet = empRecords.some((r) => r.is_valet === 1 || r.is_valet === "1" || r.is_valet === true);
@@ -1244,7 +1247,7 @@ function EmployeeResumeModal({ emp, activePeriod, activePeriodLabel, leaveResume
   /* ── Section Title ── */
   .sec { font-size:9px; font-weight:700; color:#1e40af; text-transform:uppercase; letter-spacing:0.07em; margin:12px 0 6px; border-left:3px solid #1e40af; padding-left:7px; }
   /* ── Stats Grid ── */
-  .stats-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-bottom:4px; }
+  .stats-grid { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin-bottom:4px; }
   .stat-card { background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:7px 6px; text-align:center; }
   .stat-card .s-lbl { font-size:8.5px; color:#94a3b8; text-transform:uppercase; letter-spacing:0.04em; margin-bottom:3px; }
   .stat-card .s-val { font-size:13px; font-weight:700; color:#1e293b; }
@@ -1327,6 +1330,7 @@ function EmployeeResumeModal({ emp, activePeriod, activePeriodLabel, leaveResume
     <div class="stat-card" style="background:#f0f9ff;border-color:#bae6fd;"><div class="s-lbl" style="color:#0369a1;">Total Kehadiran</div><div class="s-val" style="color:#0369a1;">${kehadiran}</div></div>
     <div class="stat-card" style="background:#fffbeb;border-color:#fde68a;"><div class="s-lbl" style="color:#b45309;">Lembur Harian</div><div class="s-val" style="color:#b45309;">${lemburHarian}</div></div>
     <div class="stat-card" style="background:#eef2ff;border-color:#c7d2fe;"><div class="s-lbl" style="color:#4338ca;">Jam Kerja Wajib</div><div class="s-val" style="color:#4338ca;">${fmtMin(jamKerjaWajibMin)}</div></div>
+    <div class="stat-card" style="background:#ecfeff;border-color:#a5f3fc;"><div class="s-lbl" style="color:#0e7490;">Jam Kerja Total</div><div class="s-val" style="color:#0e7490;">${fmtMin(jamKerjaTotalMin)}</div></div>
     <div class="stat-card" style="background:#f5f3ff;border-color:#ddd6fe;"><div class="s-lbl" style="color:#6d28d9;">Jam Lembur</div><div class="s-val" style="color:#6d28d9;">${fmtMin(jamLemburMin)}</div></div>
   </div>
 
@@ -1446,11 +1450,12 @@ function EmployeeResumeModal({ emp, activePeriod, activePeriodLabel, leaveResume
 						<>
 							<div>
 								<p className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Ringkasan Periode</p>
-								<div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+								<div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
 									<StatPill label="Total Hari Kerja" value={totalHariKerja} tone="slate" />
 									<StatPill label="Total Kehadiran" value={kehadiran} tone="sky" />
 									<StatPill label="Lembur Harian" value={lemburHarian} tone="amber" />
 									<StatPill label="Jam Kerja Wajib" value={fmtMin(jamKerjaWajibMin)} tone="indigo" />
+									<StatPill label="Jam Kerja Total" value={fmtMin(jamKerjaTotalMin)} tone="cyan" />
 									<StatPill label="Jam Lembur" value={fmtMin(jamLemburMin)} tone="violet" />
 								</div>
 							</div>

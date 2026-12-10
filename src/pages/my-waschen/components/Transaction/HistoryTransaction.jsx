@@ -9,7 +9,9 @@ import {
   HiOutlinePrinter,
   HiOutlineXMark,
   HiOutlinePaperClip,
+  HiOutlineArrowDownTray,
 } from "react-icons/hi2";
+import { exportTableExcel, periodLabel } from "../../utils/exportTableExcel";
 import { api, apiUpload } from "../../../../lib/api";
 import useLiveRefresh from "../../hooks/useLiveRefresh";
 import ThermalNota, { mapTxnToThermalReceipt } from "./ThermalNota";
@@ -112,6 +114,16 @@ function DropPointBadge({ row }) {
   );
 }
 
+/** Nota Compliment: dibayar Potong Saldo Kompensasi/Partnership/KOL — tidak masuk revenue. */
+function ComplimentBadge({ row }) {
+  if (!row.isCompliment) return null;
+  return (
+    <span className="mt-1 ml-1 inline-flex rounded-md border border-cyan-200 bg-cyan-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-cyan-800" title="Dibayar dengan Potong Saldo Kompensasi/Partnership/KOL — tidak masuk revenue">
+      Compliment
+    </span>
+  );
+}
+
 function TransactionMobileCard({ row, printingId, onOpen, onPay, onPrint, onDelete }) {
   return (
     <div
@@ -133,16 +145,17 @@ function TransactionMobileCard({ row, printingId, onOpen, onPay, onPrint, onDele
             </span>
           ) : null}
           <DropPointBadge row={row} />
+          <ComplimentBadge row={row} />
         </div>
         <WorkBadge pct={row.workStatus} />
       </div>
       <div className="grid grid-cols-1 gap-1.5 text-xs">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-slate-400 shrink-0">Tgl Nota Dibuat</span>
+          <span className="text-slate-400 shrink-0">Nota Dibuat</span>
           <span className="text-slate-700 text-right">{fmtDateTime(row.orderDate) || "—"}</span>
         </div>
         <div className="flex items-center justify-between gap-2">
-          <span className="text-slate-400 shrink-0">Tgl Nota Dilunasi</span>
+          <span className="text-slate-400 shrink-0">Nota Dilunasi</span>
           <span className="text-slate-700 text-right">{fmtDateTime(settledDate(row)) || "—"}</span>
         </div>
         <div className="flex items-center justify-between gap-2">
@@ -201,6 +214,16 @@ function TransactionMobileCard({ row, printingId, onOpen, onPay, onPrint, onDele
   );
 }
 
+/** Tahap tr_item_progress → kolom sheet Detail Download Excel (urut alur pengerjaan). */
+const DETAIL_STAGES = [
+  ["frontliner", "Frontliner"],
+  ["washing", "Cuci"],
+  ["ironing", "Setrika"],
+  ["packing", "Packing"],
+  ["delivery", "Delivery"],
+  ["handover", "Serah Terima"],
+];
+
 export default function HistoryTransaction({
   outlets = [],
   workStatuses = [],
@@ -216,6 +239,16 @@ export default function HistoryTransaction({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState(saved.search ?? "");
+  // Ketik cari → tunggu sebentar baru tanya server
+  const [debouncedSearch, setDebouncedSearch] = useState((saved.search ?? "").trim());
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedSearch(search.trim()), 350);
+    return () => clearTimeout(id);
+  }, [search]);
+  // Default semua periode (tetap ringan: server berpaginasi). Cari = selalu semua periode.
+  const [allPeriods, setAllPeriods] = useState(saved.allPeriods ?? true);
+  const searchAllPeriods = Boolean(debouncedSearch);
+  const useDateFilter = !allPeriods && !searchAllPeriods;
   const [outletId, setOutletId] = useState(saved.outletId ?? "");
   const [paymentStatus, setPaymentStatus] = useState(saved.paymentStatus ?? "Semua");
   const [workTab, setWorkTab] = useState(saved.workTab ?? "Semua");
@@ -228,6 +261,7 @@ export default function HistoryTransaction({
   const [payMethod, setPayMethod] = useState("Tunai");
   const [payMethods, setPayMethods] = useState([]);
   const [toast, setToast] = useState(null);
+  const [exporting, setExporting] = useState(false);
   const [thermalReceipt, setThermalReceipt] = useState(null);
   const [printingId, setPrintingId] = useState(null);
 
@@ -236,6 +270,8 @@ export default function HistoryTransaction({
     setTimeout(() => setToast(null), 3200);
   };
 
+  // Filter & urutan tanggal: "created" = Nota Dibuat, "settled" = Nota Dilunasi
+  const [dateBy, setDateBy] = useState(saved.dateBy === "settled" ? "settled" : "created");
   const [page, setPage] = useState(saved.page ?? 1);
   const [pageSize, setPageSize] = useState(saved.pageSize ?? 50);
   const [total, setTotal] = useState(0);
@@ -243,7 +279,7 @@ export default function HistoryTransaction({
   const reqIdRef = useRef(0);
 
   // Filter berubah → kembali ke halaman 1 (bukan saat mount / pemulihan dari halaman detail)
-  const filterKey = JSON.stringify([search, outletId, cutoff.dateFrom, cutoff.dateTo, paymentStatus, workTab, pageSize]);
+  const filterKey = JSON.stringify([debouncedSearch, outletId, useDateFilter && cutoff.dateFrom, useDateFilter && cutoff.dateTo, paymentStatus, workTab, pageSize, dateBy]);
   const prevFilterKey = useRef(filterKey);
   useEffect(() => {
     if (prevFilterKey.current === filterKey) return;
@@ -252,23 +288,29 @@ export default function HistoryTransaction({
   }, [filterKey]);
 
   const openDetail = (id) => {
-    rememberPage(memoryKey, { search, outletId, paymentStatus, workTab, page, pageSize, cutoff: cutoff.snapshot() });
+    rememberPage(memoryKey, { search, allPeriods, outletId, paymentStatus, workTab, page, pageSize, dateBy, cutoff: cutoff.snapshot() });
     navigate(`/my-waschen/transactions/${id}`);
   };
   useRestoreScroll(saved.scroll, !loading, rows.length);
 
+  // Muat yang diminta pengguna (cari / filter / halaman) sedang berjalan → refresh otomatis ditunda,
+  // supaya tidak membatalkan hasilnya dan "Memuat data..." tidak menggantung.
+  const userLoadRef = useRef(0);
   const load = useCallback(async (silent = false) => {
+    if (silent && userLoadRef.current > 0) return;
+    if (!silent) userLoadRef.current += 1;
     if (!silent) setLoading(true);
     if (!silent) setError("");
     const reqId = ++reqIdRef.current;
     try {
       const qs = new URLSearchParams({ listType: "active", page: String(page), pageSize: String(pageSize) });
       if (workTab !== "Semua") qs.set("workTab", workTab);
-      if (search.trim()) qs.set("search", search.trim());
+      if (debouncedSearch) qs.set("search", debouncedSearch);
       if (outletId) qs.set("outletId", outletId);
-      if (cutoff.dateFrom) qs.set("dateFrom", cutoff.dateFrom);
-      if (cutoff.dateTo) qs.set("dateTo", cutoff.dateTo);
+      if (useDateFilter && cutoff.dateFrom) qs.set("dateFrom", cutoff.dateFrom);
+      if (useDateFilter && cutoff.dateTo) qs.set("dateTo", cutoff.dateTo);
       if (paymentStatus && paymentStatus !== "Semua") qs.set("paymentStatus", paymentStatus);
+      if (dateBy === "settled") qs.set("dateBy", "settled");
       const res = await api(`/waschen/transactions?${qs}`);
       if (reqId !== reqIdRef.current) return; // respons usang (filter/halaman sudah berganti)
       setRows(res.data || []);
@@ -280,14 +322,170 @@ export default function HistoryTransaction({
       setRows([]);
       setTotal(0);
     } finally {
+      if (!silent) userLoadRef.current -= 1;
       if (!silent && reqId === reqIdRef.current) setLoading(false);
     }
-  }, [search, outletId, cutoff.dateFrom, cutoff.dateTo, paymentStatus, workTab, page, pageSize]);
+  }, [debouncedSearch, useDateFilter, outletId, cutoff.dateFrom, cutoff.dateTo, paymentStatus, workTab, page, pageSize, dateBy]);
 
   useEffect(() => {
     load();
   }, [load]);
-  useLiveRefresh(() => load(true));
+  // Daftar nota diperbarui diam-diam tiap 30 detik (dulu 5 detik → membebani database)
+  useLiveRefresh(() => load(true), 30000);
+
+  /** Download Excel: semua halaman dengan filter yang sedang aktif. */
+  const downloadExcel = async () => {
+    setExporting(true);
+    try {
+      const base = new URLSearchParams({ listType: "active", pageSize: "200" });
+      if (workTab !== "Semua") base.set("workTab", workTab);
+      if (debouncedSearch) base.set("search", debouncedSearch);
+      if (outletId) base.set("outletId", outletId);
+      if (useDateFilter && cutoff.dateFrom) base.set("dateFrom", cutoff.dateFrom);
+      if (useDateFilter && cutoff.dateTo) base.set("dateTo", cutoff.dateTo);
+      if (paymentStatus && paymentStatus !== "Semua") base.set("paymentStatus", paymentStatus);
+      if (dateBy === "settled") base.set("dateBy", "settled");
+
+      const all = [];
+      for (let pg = 1; pg <= 200; pg += 1) {
+        base.set("page", String(pg));
+        const res = await api(`/waschen/transactions?${base}`);
+        const data = res.data || [];
+        all.push(...data);
+        const totalPages = Number(res.meta?.totalPages) || 1;
+        if (!data.length || pg >= totalPages) break;
+      }
+      if (!all.length) {
+        showToast("error", "Tidak ada transaksi untuk diunduh dengan filter ini");
+        return;
+      }
+
+      const outletName = outletId
+        ? (outlets.find((o) => String(o.id) === String(outletId))?.full_name || outlets.find((o) => String(o.id) === String(outletId))?.name || outletId)
+        : allOutletsLabel;
+      const remaining = (r) => Math.max(0, (Number(r.grandTotal) || 0) - (Number(r.paidAmount) || 0));
+
+      // Sheet Detail: satu baris per item + petugas & waktu tiap tahap
+      const items = [];
+      for (let i = 0; i < all.length; i += 500) {
+        const res = await api("/waschen/transactions/export-detail", {
+          method: "POST",
+          body: JSON.stringify({ ids: all.slice(i, i + 500).map((r) => r.id) }),
+        });
+        items.push(...(res.data || []));
+      }
+      const txnById = new Map(all.map((r) => [r.id, r]));
+      // Ringkasan distribusi drop point per nota: "Canadian (2 item) oleh Budi, 05/12/2026 09.52"
+      const fmtWib = (v) => {
+        const m = String(v || "").match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+        if (m && !String(v).endsWith("Z")) return `${m[3]}/${m[2]}/${m[1]} ${m[4]}.${m[5]}`;
+        const d = new Date(v);
+        return Number.isNaN(d.getTime()) ? "" : d.toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+      };
+      const distByTxn = new Map();
+      for (const it of items) {
+        if (!it.productionOutlet) continue;
+        const key = `${it.productionOutlet}|${it.productionAssignedBy || ""}|${it.productionAssignedAt || ""}`;
+        const m = distByTxn.get(it.transactionId) || new Map();
+        const g = m.get(key) || { outlet: it.productionOutlet, by: it.productionAssignedBy, at: it.productionAssignedAt, n: 0 };
+        g.n += 1;
+        m.set(key, g);
+        distByTxn.set(it.transactionId, m);
+      }
+      const distText = (r) => {
+        const m = distByTxn.get(r.id);
+        if (!m) return null;
+        return [...m.values()]
+          .map((g) => `${g.outlet} (${g.n} item)${g.by ? ` oleh ${g.by}` : ""}${g.at ? `, ${fmtWib(g.at)}` : ""}`)
+          .join("; ");
+      };
+      const detailRows = items.map((it) => ({ ...it, txn: txnById.get(it.transactionId) || {} }));
+      const stageCols = DETAIL_STAGES.flatMap(([stage, label]) => [
+        {
+          header: `${label} - Petugas`,
+          value: (r) => {
+            const s = r.stages?.[stage];
+            if (!s) return null;
+            const name = s.skipped ? `Dilewati${s.employee_name ? ` (${s.employee_name})` : ""}` : s.employee_name || "—";
+            return s.count > 1 ? `${name} · ${s.count}x` : name;
+          },
+          width: 20,
+        },
+        { header: `${label} - Waktu`, value: (r) => r.stages?.[stage]?.completed_at, type: "datetime", width: 17 },
+      ]);
+
+      await exportTableExcel({
+        title: title || "Riwayat Transaksi",
+        sheetName: "Transaksi",
+        fileName: `Transaksi_${outletName}_${useDateFilter ? `${cutoff.dateFrom}_${cutoff.dateTo}` : "semua-periode"}`,
+        filters: [
+          ["Periode", `${useDateFilter ? periodLabel(cutoff.dateFrom, cutoff.dateTo) : "Semua periode"} (berdasarkan ${dateBy === "settled" ? "tanggal nota dilunasi" : "tanggal nota dibuat"})`],
+          ["Outlet", outletName],
+          ["Status bayar", paymentStatus],
+          ["Status pengerjaan", workTab],
+          ...(debouncedSearch ? [["Pencarian", debouncedSearch]] : []),
+        ],
+        columns: [
+          { header: "Tanggal Order", key: "orderDate", type: "datetime", width: 18 },
+          { header: "No. Nota", key: "orderNo", width: 22 },
+          { header: "Estimasi Selesai", key: "estimatedFinishedAt", type: "datetime", width: 18 },
+          { header: "Outlet", value: (r) => r.branch || r.outletName, width: 26 },
+          { header: "Customer", key: "customerName", width: 24 },
+          { header: "No. HP", key: "customerPhone", width: 16 },
+          { header: "Kasir", key: "cashierName", width: 20 },
+          { header: "Status Bayar", key: "paymentStatus", width: 13, align: "center" },
+          { header: "Metode Bayar", key: "paymentMethod", width: 20 },
+          { header: "Tgl Lunas", value: (r) => r.settledAt || (r.paymentStatus === "Lunas" ? r.paidAt : null), type: "datetime", width: 18 },
+          { header: "Grand Total", key: "grandTotal", type: "money", width: 15 },
+          { header: "Dibayar", key: "paidAmount", type: "money", width: 15 },
+          { header: "Sisa Tagihan", key: "remaining", value: remaining, type: "money", width: 15 },
+          { header: "Progres (%)", key: "workStatus", type: "number", width: 11 },
+          { header: "Antar", value: (r) => (r.isDelivery ? "Delivery" : "Ambil di outlet"), width: 15 },
+          { header: "Express", value: (r) => (r.isExpress ? "Ya" : "Tidak"), width: 9, align: "center" },
+          { header: "Distribusi Drop Point", value: distText, width: 46, wrap: true },
+        ],
+        rows: all,
+        totals: {
+          grandTotal: all.reduce((a, r) => a + (Number(r.grandTotal) || 0), 0),
+          paidAmount: all.reduce((a, r) => a + (Number(r.paidAmount) || 0), 0),
+          remaining: all.reduce((a, r) => a + remaining(r), 0),
+        },
+        extraSheets: [
+          {
+            title: `${title || "Riwayat Transaksi"} — Detail Item & Progres`,
+            sheetName: "Detail",
+            columns: [
+              { header: "Tanggal Order", value: (r) => r.txn.orderDate, type: "datetime", width: 18 },
+              { header: "No. Nota", value: (r) => r.txn.orderNo, width: 22 },
+              { header: "Outlet", value: (r) => r.txn.branch || r.txn.outletName, width: 24 },
+              { header: "Customer", value: (r) => r.txn.customerName, width: 22 },
+              { header: "Estimasi Selesai", value: (r) => r.txn.estimatedFinishedAt, type: "datetime", width: 18 },
+              { header: "Layanan", key: "serviceName", width: 30 },
+              { header: "Metode", key: "laundryMethod", width: 12 },
+              { header: "Qty", key: "qty", type: "number", width: 8 },
+              { header: "Satuan", key: "unit", width: 9, align: "center" },
+              { header: "Subtotal", key: "subtotal", type: "money", width: 14 },
+              { header: "Status Item", key: "itemWorkStatus", width: 15, align: "center" },
+              { header: "Outlet Produksi (Dibagi ke)", key: "productionOutlet", width: 24 },
+              { header: "Dibagi Oleh", key: "productionAssignedBy", width: 20 },
+              { header: "Waktu Dibagi", key: "productionAssignedAt", type: "datetime", width: 17 },
+              { header: "Merek / Warna", value: (r) => [r.brand, r.color].filter(Boolean).join(" / "), width: 18 },
+              { header: "Catatan Kondisi", key: "conditionNotes", width: 26, wrap: true },
+              { header: "Temuan", key: "findingNote", width: 26, wrap: true },
+              ...stageCols,
+            ],
+            rows: detailRows,
+            totals: { subtotal: detailRows.reduce((a, r) => a + (Number(r.subtotal) || 0), 0) },
+          },
+        ],
+      });
+      showToast("success", `${all.length} transaksi diunduh`);
+    } catch (err) {
+      showToast("error", err.message || "Gagal mengunduh Excel");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   useEffect(() => {
     api("/waschen/payment-methods")
@@ -436,7 +634,7 @@ export default function HistoryTransaction({
             <span className="shrink-0 rounded-full bg-[#5f1340]/10 px-2 py-0.5 text-[10px] font-bold text-[#5f1340]">{total} Order</span>
           </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[1fr_auto_auto_auto] gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[1fr_auto_auto_auto_auto] gap-2">
           <div className="relative sm:col-span-2 xl:col-span-1 min-w-0">
             <HiOutlineMagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <input
@@ -463,8 +661,57 @@ export default function HistoryTransaction({
             <HiOutlineArrowPath className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
             Refresh
           </button>
+          <button
+            type="button"
+            onClick={downloadExcel}
+            disabled={exporting || loading}
+            title="Download Excel sesuai filter"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#5f1340] px-3 py-2.5 text-xs font-bold text-white hover:bg-[#4d0f33] disabled:opacity-60"
+          >
+            <HiOutlineArrowDownTray className={cn("h-3.5 w-3.5", exporting && "animate-bounce")} />
+            {exporting ? "Mengunduh..." : "Download Excel"}
+          </button>
         </div>
-        <CutoffPeriodFilter cutoff={cutoff} variant="compact" />
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+          <div
+            role="group"
+            aria-label="Periode & urutan berdasarkan tanggal"
+            className="grid shrink-0 grid-cols-2 overflow-hidden rounded-xl border border-slate-200 bg-white text-xs font-semibold sm:inline-grid"
+          >
+            {[["created", "Nota Dibuat"], ["settled", "Nota Dilunasi"]].map(([key, label], i) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={dateBy === key}
+                onClick={() => setDateBy(key)}
+                title={key === "settled" ? "Periode & urutan berdasarkan tanggal pelunasan" : "Periode & urutan berdasarkan tanggal buat nota"}
+                className={cn(
+                  "whitespace-nowrap px-3.5 py-2.5 transition",
+                  i > 0 && "border-l border-slate-200",
+                  dateBy === key ? "bg-[#5f1340] text-white" : "text-slate-600 hover:bg-slate-50",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="min-w-0 flex-1">
+            <CutoffPeriodFilter
+              cutoff={cutoff}
+              variant="compact"
+              allowAll
+              showAll={allPeriods}
+              onShowAllChange={setAllPeriods}
+              allLabel="Semua Periode"
+              showPeriodBadge={!allPeriods}
+            />
+          </div>
+        </div>
+        {searchAllPeriods && !allPeriods && (
+          <p className="rounded-lg bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-800">
+            Pencarian mencakup semua periode — filter tanggal diabaikan selama mencari.
+          </p>
+        )}
       </div>
 
       <div className="px-3 sm:px-5 py-2.5 border-b border-slate-100 -mx-0 overflow-x-auto scrollbar-thin">
@@ -498,8 +745,8 @@ export default function HistoryTransaction({
           <thead className="border-b border-slate-100 bg-slate-50/80 text-[10px] uppercase tracking-wider text-slate-500">
             <tr>
               <th className="px-4 py-3 font-semibold">No. Nota</th>
-              <th className="px-4 py-3 font-semibold whitespace-nowrap">Tgl Nota Dibuat</th>
-              <th className="px-4 py-3 font-semibold whitespace-nowrap">Tgl Nota Dilunasi</th>
+              <th className="px-4 py-3 font-semibold whitespace-nowrap">Nota Dibuat</th>
+              <th className="px-4 py-3 font-semibold whitespace-nowrap">Nota Dilunasi</th>
               <th className="px-4 py-3 font-semibold">Pelanggan</th>
               <th className="px-4 py-3 font-semibold">WhatsApp</th>
               <th className="px-4 py-3 font-semibold text-center">Status</th>
@@ -531,6 +778,7 @@ export default function HistoryTransaction({
                       </span>
                     ) : null}
                     <DropPointBadge row={row} />
+                    <ComplimentBadge row={row} />
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-slate-700">{fmtDateTime(row.orderDate) || "—"}</td>
                   <td className="px-4 py-3 whitespace-nowrap text-slate-700">{fmtDateTime(settledDate(row)) || "—"}</td>

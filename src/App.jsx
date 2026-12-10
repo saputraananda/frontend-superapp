@@ -115,6 +115,7 @@ import EmployeeCleanox from "./pages/cleanox-management/components/EmployeeClean
 import AbsensiKaryawanCleanox from "./pages/cleanox-management/components/AbsensiKaryawanCleanox";
 import PerizinanCleanox from "./pages/cleanox-management/components/PerizinanCleanox";
 import KasbonPinjamanCleanox from "./pages/cleanox-management/components/KasbonPinjamanCleanox";
+import SlipGajiCleanox from "./pages/cleanox-management/components/SlipGajiCleanox";
 import LemburCleanox from "./pages/cleanox-management/components/LemburCleanox";
 import MakanSiangCleanox from "./pages/cleanox-management/components/MakanSiangCleanox";
 import MasterAreaKebersihanCleanox from "./pages/cleanox-management/components/MasterAreaKebersihanCleanox";
@@ -129,7 +130,9 @@ import MasterAgingServices from "./pages/cleanox-management/components/MasterAgi
 import CrossSellWaschenCleanox from "./pages/cleanox-management/components/CrossSellWaschenCleanox";
 import EmployeeCleanoxDetail from "./pages/cleanox-management/components/[id]";
 import MyWaschen from "./pages/my-waschen";
-import DashboardPage from "./pages/my-waschen/components/Transaction/DashboardPage";
+import RevenueDashboard from "./pages/my-waschen/components/Dashboard/RevenueDashboard";
+import ReceivablesDashboard from "./pages/my-waschen/components/Dashboard/ReceivablesDashboard";
+import OperationalDashboard from "./pages/my-waschen/components/Dashboard/OperationalDashboard";
 import EmployeeWaschen from "./pages/my-waschen/components/HRIS/EmployeeWaschen";
 import EmployeeWaschenDetail from "./pages/my-waschen/components/HRIS/[id]";
 import CategoryServices from "./pages/my-waschen/components/MasterData/CategoryServices";
@@ -139,8 +142,8 @@ import ParfumeMaster from "./pages/my-waschen/components/MasterData/Parfume";
 import ItemKgMaster from "./pages/my-waschen/components/MasterData/ItemKg";
 import MembershipPackage from "./pages/my-waschen/components/MasterData/MembershipPackage";
 import UnitMaster from "./pages/my-waschen/components/MasterData/Unit";
-import CustomerPage from "./pages/my-waschen/components/Transaction/Customer";
-import MembershipPage from "./pages/my-waschen/components/Transaction/Membership";
+import CustomerPage from "./pages/my-waschen/components/Customers/Customer";
+import MembershipPage from "./pages/my-waschen/components/Customers/Membership";
 import PaymentMethodMaster from "./pages/my-waschen/components/MasterData/PaymentMethod";
 import PettyCashCategoryMaster from "./pages/my-waschen/components/MasterData/PettyCashCategory";
 import PromoMaster from "./pages/my-waschen/components/MasterData/Promo";
@@ -153,6 +156,7 @@ import OutletWaschenMaster from "./pages/my-waschen/components/MasterData/Outlet
 import HistoryTransactionPage from "./pages/my-waschen/components/Transaction/History";
 import DetailTransactionPage from "./pages/my-waschen/components/Transaction/DetailTransaction";
 import PettyCashPage from "./pages/my-waschen/components/Transaction/PettyCash";
+import DepositDataPage from "./pages/my-waschen/components/Customers/DepositData";
 import DailyReportPage from "./pages/my-waschen/components/Transaction/DailyReport";
 import CashDepositPage from "./pages/my-waschen/components/Transaction/CashDeposit";
 import NotaSettings from "./pages/my-waschen/components/MasterData/NotaSettings";
@@ -173,6 +177,8 @@ import RequestTraining from "./pages/training-system/pages/RequestTraining";
 import FormRequestTraining from "./pages/training-system/components/FormRequestTraining";
 import TrainingMaster from "./pages/training-system/pages/academy/TrainingMaster";
 import TrainingForm from "./pages/training-system/pages/academy/TrainingForm";
+import TrainingTypeList from "./pages/training-system/pages/academy/TrainingTypeList";
+import TopicList from "./pages/training-system/pages/academy/TopicList";
 import SkillMatrixMaster from "./pages/training-system/pages/academy/SkillMatrixMaster";
 import LoManagement from "./pages/training-system/pages/academy/LoManagement";
 import BatchList from "./pages/training-system/pages/academy/BatchList";
@@ -180,9 +186,12 @@ import BatchForm from "./pages/training-system/pages/academy/BatchForm";
 import BatchDetail from "./pages/training-system/pages/academy/BatchDetail";
 import AcademyDashboard from "./pages/training-system/pages/academy/AcademyDashboard";
 import OjtList from "./pages/training-system/pages/academy/OjtList";
-import OjtForm from "./pages/training-system/pages/academy/OjtForm";
+import MasterSikap from "./pages/training-system/pages/academy/MasterSikap";
+import OjtMaster from "./pages/training-system/pages/academy/OjtMaster";
+import OjtTypeList from "./pages/training-system/pages/academy/OjtTypeList";
+import OjtBatchForm from "./pages/training-system/pages/academy/OjtBatchForm";
+import OjtBatchDetail from "./pages/training-system/pages/academy/OjtBatchDetail";
 import OjtDetail from "./pages/training-system/pages/academy/OjtDetail";
-import OjtCriteria from "./pages/training-system/pages/academy/OjtCriteria";
 import OjtSubskills from "./pages/training-system/pages/academy/OjtSubskills";
 
 // Project Management V2 Imports
@@ -192,6 +201,7 @@ import PersonalTaskList from "./pages/project-management-v2/pages/MyTasks/Person
 import Workspaces from "./pages/project-management-v2/pages/Workspaces/Workspaces";
 import WorkspaceDetail from "./pages/project-management-v2/pages/Workspaces/WorkspaceDetail";
 import PersonalChat from "./pages/project-management-v2/pages/DirectMessages/PersonalChat";
+import ImageZoomRoot from "./components/ImageZoom.jsx";
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -275,6 +285,8 @@ export default function App() {
 
   return (
     <BrowserRouter>
+      {/* Klik gambar besar di modal / pratinjau mana pun → penampil zoom */}
+      <ImageZoomRoot />
       <Routes>
         {/* ── Master Data SuperApp ── */}
         <Route
@@ -668,6 +680,7 @@ export default function App() {
           <Route path="/cleanox-management-system/lembur" element={<LemburCleanox />} />
           <Route path="/cleanox-management-system/perizinan" element={<PerizinanCleanox />} />
           <Route path="/cleanox-management-system/kasbon-pinjaman" element={<KasbonPinjamanCleanox />} />
+          <Route path="/cleanox-management-system/slip-gaji" element={<SlipGajiCleanox />} />
           <Route path="/cleanox-management-system/makan-siang" element={<MakanSiangCleanox />} />
           <Route path="/cleanox-management-system/report-area-kebersihan" element={<MasterAreaKebersihanCleanox />} />
           <Route path="/cleanox-management-system/report-area-kebersihan/:employeeId" element={<Navigate to="/cleanox-management-system/report-area-kebersihan" replace />} />
@@ -696,7 +709,10 @@ export default function App() {
             </ProtectedRoute>
           }
         >
-          <Route path="/my-waschen" element={<DashboardPage />} />
+          <Route path="/my-waschen" element={<RevenueDashboard />} />
+          <Route path="/my-waschen/dashboard/revenue" element={<Navigate to="/my-waschen" replace />} />
+          <Route path="/my-waschen/dashboard/piutang" element={<ReceivablesDashboard />} />
+          <Route path="/my-waschen/dashboard/operasional" element={<OperationalDashboard />} />
           <Route path="/my-waschen/employees" element={<EmployeeWaschen />} />
           <Route path="/my-waschen/employees/:id" element={<EmployeeWaschenDetail />} />
           <Route path="/my-waschen/hris/absensi" element={<AbsensiWaschen />} />
@@ -737,6 +753,8 @@ export default function App() {
           <Route path="/my-waschen/daily-report" element={<DailyReportPage />} />
           <Route path="/my-waschen/cash-deposit" element={<CashDepositPage />} />
           <Route path="/my-waschen/petty-cash" element={<PettyCashPage />} />
+          <Route path="/my-waschen/deposits" element={<DepositDataPage />} />
+          <Route path="/my-waschen/deposit-requests" element={<DepositDataPage />} />
           <Route path="/my-waschen/master/nota-settings" element={<NotaSettings />} />
           <Route path="/my-waschen/master/day-off-policy" element={<DayOffPolicyMaster />} />
           <Route path="/my-waschen/master/absen-shift" element={<MasterAbsenShift />} />
@@ -755,21 +773,32 @@ export default function App() {
           <Route path="/training-management-system" element={<DashboardTraining />} />
           <Route path="/training-management-system/request" element={<RequestTraining />} />
           <Route path="/training-management-system/request/form" element={<FormRequestTraining />} />
-          <Route path="/training-management-system/academy/trainings" element={<TrainingMaster />} />
+          <Route path="/training-management-system/academy/trainings" element={<TrainingMaster mode="training" />} />
+          <Route path="/training-management-system/academy/trainings/master/:masterId" element={<TrainingTypeList mode="training" />} />
           <Route path="/training-management-system/academy/trainings/:id" element={<TrainingForm />} />
+          <Route path="/training-management-system/academy/topics" element={<TrainingMaster mode="topic" />} />
+          <Route path="/training-management-system/academy/topics/master/:masterId" element={<TrainingTypeList mode="topic" />} />
+          <Route path="/training-management-system/academy/topics/jenis/:trainingId" element={<TopicList />} />
           <Route path="/training-management-system/academy/skill-matrix" element={<SkillMatrixMaster />} />
           <Route path="/training-management-system/academy/lo" element={<LoManagement />} />
           <Route path="/training-management-system/academy/dashboard" element={<AcademyDashboard />} />
-          <Route path="/training-management-system/academy/batches" element={<BatchList />} />
+          <Route path="/training-management-system/academy/batches" element={<TrainingMaster mode="batch" />} />
+          <Route path="/training-management-system/academy/batches/master/:masterId" element={<TrainingTypeList mode="batch" />} />
+          <Route path="/training-management-system/academy/batches/type/:trainingId" element={<BatchList />} />
           <Route path="/training-management-system/academy/batches/new" element={<BatchForm />} />
           <Route path="/training-management-system/academy/batches/:id" element={<BatchDetail />} />
           <Route path="/training-management-system/academy/batches/:id/edit" element={<BatchForm />} />
-          <Route path="/training-management-system/academy/ojt" element={<OjtList />} />
-          <Route path="/training-management-system/academy/ojt/new" element={<OjtForm />} />
+          <Route path="/training-management-system/academy/ojt" element={<OjtMaster mode="batch" />} />
+          <Route path="/training-management-system/academy/ojt/master/:masterId" element={<OjtTypeList mode="batch" />} />
+          <Route path="/training-management-system/academy/ojt/type/:typeId" element={<OjtList />} />
+          <Route path="/training-management-system/academy/ojt/batch/new" element={<OjtBatchForm />} />
+          <Route path="/training-management-system/academy/ojt/batch/:id" element={<OjtBatchDetail />} />
+          <Route path="/training-management-system/academy/ojt/batch/:id/edit" element={<OjtBatchForm />} />
           <Route path="/training-management-system/academy/ojt/:id" element={<OjtDetail />} />
-          <Route path="/training-management-system/academy/ojt/:id/edit" element={<OjtForm />} />
-          <Route path="/training-management-system/academy/kriteria-ojt" element={<OjtCriteria />} />
-          <Route path="/training-management-system/academy/kriteria-ojt/:id" element={<OjtSubskills />} />
+          <Route path="/training-management-system/academy/master-sikap" element={<MasterSikap />} />
+          <Route path="/training-management-system/academy/ojt-master" element={<OjtMaster mode="master" />} />
+          <Route path="/training-management-system/academy/ojt-master/master/:masterId" element={<OjtTypeList mode="master" />} />
+          <Route path="/training-management-system/academy/ojt-master/jenis/:id" element={<OjtSubskills />} />
 
         </Route>
 

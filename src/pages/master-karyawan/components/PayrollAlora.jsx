@@ -13,6 +13,7 @@ import {
 } from "react-icons/hi2";
 import { api } from "../../../lib/api";
 import { exportPayrollBiruExcel } from "../utils/exportPayrollBiruExcel";
+import { hoursToHM } from "../utils/formatDuration";
 
 function cn(...classes) {
 	return classes.filter(Boolean).join(" ");
@@ -364,7 +365,7 @@ export default function PayrollAlora() {
 						<span className="text-xs font-medium">Lembur Bersih</span>
 					</div>
 					<div className="text-xl font-bold text-violet-700">
-						{summaryInfo.totalLemburHours || 0} <span className="text-xs font-normal text-slate-500">Jam</span>
+						{hoursToHM(summaryInfo.totalLemburHours || 0)}
 					</div>
 				</div>
 
@@ -375,7 +376,7 @@ export default function PayrollAlora() {
 						<span className="text-xs font-bold">Pot per Jam</span>
 					</div>
 					<div className="text-xl font-bold text-blue-900">
-						{summaryInfo.totalPotPerJam || 0} <span className="text-xs font-normal text-slate-600">Jam</span>
+						{hoursToHM(summaryInfo.totalPotPerJam || 0)}
 					</div>
 				</div>
 
@@ -519,7 +520,7 @@ export default function PayrollAlora() {
 												{row.off}
 											</td>
 											<td className="px-3 py-2.5 text-center font-bold text-violet-700">
-												{row.lembur_reguler > 0 ? `${row.lembur_reguler}j` : "-"}
+												{row.lembur_reguler > 0 ? hoursToHM(row.lembur_reguler) : "-"}
 											</td>
 											<td className="px-3 py-2.5 text-center font-medium text-slate-500 border-r border-slate-200">
 												{row.unpaid_leave > 0 ? (
@@ -533,7 +534,7 @@ export default function PayrollAlora() {
 											<td className="px-3 py-2.5 text-center bg-[#CFE2F3]/25 font-bold text-blue-900">
 												{row.pot_per_jam > 0 ? (
 													<span className="inline-block rounded-md bg-rose-100 px-2 py-0.5 text-rose-700 font-bold">
-														{row.pot_per_jam} jam
+														{hoursToHM(row.pot_per_jam)}
 													</span>
 												) : (
 													<span className="text-slate-400">0</span>
@@ -644,7 +645,7 @@ export default function PayrollAlora() {
 							<div className="rounded-xl border border-blue-200 bg-[#CFE2F3]/30 p-3.5 text-blue-950">
 								<div className="font-bold mb-2">Nilai Kolom Biru (Master Gaji)</div>
 								<div className="grid grid-cols-2 gap-2">
-									<div>• Pot per Jam: <span className="font-bold text-rose-700">{selectedEmpDetail.pot_per_jam} jam</span></div>
+									<div>• Pot per Jam: <span className="font-bold text-rose-700">{hoursToHM(selectedEmpDetail.pot_per_jam)}</span></div>
 									<div>• Konsumsi Telat: <span className="font-bold text-amber-800">{selectedEmpDetail.konsumsi_telat} kali</span></div>
 									<div>• Konsumsi Unpaid: <span className="font-bold">{selectedEmpDetail.konsumsi_unpaid} hari</span></div>
 									<div>• Transport Unpaid: <span className="font-bold">{selectedEmpDetail.transportasi_unpaid} hari</span></div>

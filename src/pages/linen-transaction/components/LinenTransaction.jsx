@@ -11,11 +11,13 @@ import {
 } from "react-icons/hi2";
 import { api, BASE_URL } from "../../../lib/api";
 import { exportSerahTerimaLinenExcel } from "../utils/exportSerahTerimaLinenExcel";
+import exportSerahTerimaLinenPDF from "../utils/exportSerahTerimaLinenPDF";
 import { exportRekapCuciLinenSewa } from "../utils/exportRekapCuciLinenSewa";
 import { exportSewaLinen } from "../utils/exportSewaLinen";
 import { exportRekapKgLinen } from "../utils/exportRekapKgLinen";
 import exportSuratJalanKurangKirim from "../utils/exportSuratJalanKurangKirimLinen";
 import EmployeeSearchSelect from "./EmployeeSearchSelect";
+import KurangKirimDraftCard, { KurangKirimDraftBadge } from "./KurangKirimDraftCard";
 import HospitalSearchSelect from "./HospitalSearchSelect";
 import RoomStatusSelect from "./RoomStatusSelect";
 
@@ -400,6 +402,7 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
   // Tab Navigation & Kurang Kirim Deliveries State
   const [activeTab, setActiveTab] = useState("info");
   const [kurangKirimDeliveries, setKurangKirimDeliveries] = useState([]);
+  const [kurangKirimDraft, setKurangKirimDraft] = useState(null);
   const [selectedDelivery, setSelectedDelivery] = useState(null);
 
   // Calculate if there is a gap (kurang kirim) between kotor and bersih
@@ -418,6 +421,7 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
     if (!open) return;
     setActiveTab("info");
     setKurangKirimDeliveries([]);
+    setKurangKirimDraft(null);
     setSelectedDelivery(null);
     setShowItemDetails(false);
     setShowAuditLogs(false);
@@ -514,7 +518,7 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
       try {
         const res = await api(`/ikm/linen-transactions/${transactionId}`);
         if (res.success) {
-          const { header, details, auditLogs, kurangKirimDeliveries, unitSign: unitSignData } = res.data;
+          const { header, details, auditLogs, kurangKirimDeliveries, kurangKirimDraft, unitSign: unitSignData } = res.data;
           setUnitSign(unitSignData || { required: false, rooms: [] });
           setHospitalId(header.hospital_id || "");
           setFormNumber(header.form_number || "");
@@ -535,6 +539,7 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
           setDetails(details || []);
           setAuditLogs(auditLogs || []);
           setKurangKirimDeliveries(kurangKirimDeliveries || []);
+          setKurangKirimDraft(kurangKirimDraft || null);
           setSigValetPickup(header.signature_valet_pickup || null);
           setSigHospitalPickup(header.signature_hospital_pickup || null);
           setSigAssistantPickup(header.signature_assistant_pickup || null);
@@ -706,6 +711,7 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
           hospital_linen_id: l.hospital_linen_id,
           linen_display_name: l.linen_display_name,
           ownership_type: l.ownership_type,
+          is_commercial: Number(l.is_commercial) === 1,
           room_id: Number(selectedRoomId),
           qty_kotor: existing ? existing.qty_kotor : "",
           qty_bersih: existing ? (existing.qty_bersih ?? "") : "",
@@ -726,6 +732,7 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
         hospital_linen_id: l.hospital_linen_id,
         linen_display_name: l.linen_display_name,
         ownership_type: l.ownership_type,
+        is_commercial: Number(l.is_commercial) === 1,
         room_id: null,
         qty_kotor: existing ? existing.qty_kotor : "",
         qty_bersih: existing ? (existing.qty_bersih ?? "") : "",
@@ -886,6 +893,11 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
                 activeTab === "suratJalan" ? "bg-indigo-700 text-white" : "bg-indigo-100 text-indigo-700"
               )}>
                 {kurangKirimDeliveries.length}
+              </span>
+            )}
+            {kurangKirimDraft && (
+              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                Draft
               </span>
             )}
           </button>
@@ -1365,6 +1377,11 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
                                       )}>
                                         {detail.ownership_type === "SEWA" ? "Sewa" : "RS"}
                                       </span>
+                                      {detail.is_commercial && (
+                                        <span className="ml-1 inline-flex items-center rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase bg-amber-50 text-amber-700 border-amber-200">
+                                          Komersil
+                                        </span>
+                                      )}
                                     </td>
                                     <td className="px-2 py-2">
                                       <input
@@ -1788,6 +1805,8 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
               </div>
             )}
 
+            {!loading && !selectedDelivery && <KurangKirimDraftCard draft={kurangKirimDraft} />}
+
             {!loading && (
               kurangKirimDeliveries.length > 0 ? (
                 selectedDelivery ? (
@@ -2073,6 +2092,22 @@ export default function LinenTransaction() {
       showToast("error", "Gagal mengunduh Excel: " + err.message);
     } finally {
       setDownloadingId(null);
+    }
+  };
+
+  const [downloadingPdfId, setDownloadingPdfId] = useState(null);
+  const handleDownloadPdf = async (rowId) => {
+    setDownloadingPdfId(rowId);
+    try {
+      const res = await api(`/ikm/linen-transactions/${rowId}`);
+      if (!res.success) throw new Error(res.message || "Gagal memuat rincian transaksi");
+      if (!exportSerahTerimaLinenPDF(res.data)) {
+        showToast("error", "Gagal membuka PDF. Izinkan pop-up browser.");
+      }
+    } catch (err) {
+      showToast("error", "Gagal mengunduh PDF: " + err.message);
+    } finally {
+      setDownloadingPdfId(null);
     }
   };
 
@@ -2585,7 +2620,8 @@ export default function LinenTransaction() {
                   <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap">Pengantaran</th>
                   <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap">Linen Kotor</th>
                   <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap">Linen Bersih</th>
-                  <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap">Linen Kurang Kirim</th>
+                  <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap">Kurang Kirim</th>
+                  <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap">Lebih Kirim</th>
                   <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap">Aksi</th>
                 </tr>
               </thead>
@@ -2593,21 +2629,23 @@ export default function LinenTransaction() {
                 {loading ? (
                   Array.from({ length: 5 }).map((_, idx) => (
                     <tr key={idx} className="border-t border-slate-100 animate-pulse">
-                      {Array.from({ length: 9 }).map((_, i) => (
+                      {Array.from({ length: 10 }).map((_, i) => (
                         <td key={i} className="px-4 py-3.5"><div className="h-3.5 rounded bg-slate-200 w-full" /></td>
                       ))}
                     </tr>
                   ))
                 ) : data.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="px-4 py-12 text-center text-sm text-slate-400">
+                    <td colSpan={10} className="px-4 py-12 text-center text-sm text-slate-400">
                       Tidak ada data transaksi linen yang ditemukan.
                     </td>
                   </tr>
                 ) : (
                   data.map((row, idx) => {
                     const number = (page - 1) * limit + idx + 1;
-                    const hasKurang = row.kurang_kirim !== 0;
+                    // null = formulir belum selesai (belum dihitung, sama seperti LMS Kurang Kirim)
+                    const kurang = row.kurang_kirim == null ? null : Number(row.kurang_kirim);
+                    const lebih = row.lebih_kirim == null ? null : Number(row.lebih_kirim);
                     return (
                       <tr
                         key={row.id}
@@ -2627,9 +2665,16 @@ export default function LinenTransaction() {
                         <td className="px-4 py-3.5 text-center text-xs font-medium text-slate-700 tabular-nums">{row.total_bersih}</td>
                         <td className={cn(
                           "px-4 py-3.5 text-center text-xs font-bold tabular-nums",
-                          hasKurang ? "text-rose-600 bg-rose-50/30" : "text-slate-400"
+                          kurang > 0 ? "text-rose-600 bg-rose-50/30" : "text-slate-400"
                         )}>
-                          {row.kurang_kirim}
+                          {kurang == null ? "—" : kurang}
+                          <KurangKirimDraftBadge draft={row.kurang_kirim_draft} />
+                        </td>
+                        <td className={cn(
+                          "px-4 py-3.5 text-center text-xs font-bold tabular-nums",
+                          lebih > 0 ? "text-blue-600 bg-blue-50/30" : "text-slate-400"
+                        )}>
+                          {lebih == null ? "—" : lebih}
                         </td>
 
                         {/* Aksi options */}
@@ -2658,6 +2703,19 @@ export default function LinenTransaction() {
                                 <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" />
                               ) : (
                                 <HiOutlineArrowDownTray className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={downloadingPdfId === row.id}
+                              onClick={() => handleDownloadPdf(row.id)}
+                              className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:border-rose-300 hover:text-rose-600 transition disabled:opacity-50"
+                              title="Cetak PDF"
+                            >
+                              {downloadingPdfId === row.id ? (
+                                <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-rose-500 border-t-transparent" />
+                              ) : (
+                                <HiOutlinePrinter className="h-3.5 w-3.5" />
                               )}
                             </button>
                             <button

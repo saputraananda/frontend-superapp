@@ -5,7 +5,7 @@ import { api } from "../../../../lib/api";
 import { cardCls, ghostBtnCls, inputCls, primaryBtnCls, useToast } from "./helpers";
 import { PageShell, Spinner, StatusBadge } from "./ui";
 
-const BASE = "/training-management-system/academy/kriteria-ojt";
+const BASE = "/training-management-system/academy";
 
 export default function OjtSubskills() {
   const { id } = useParams();
@@ -14,15 +14,34 @@ export default function OjtSubskills() {
   // undefined = sedang dimuat, null = kriteria tidak ditemukan.
   const [criterion, setCriterion] = useState(undefined);
   const [name, setName] = useState("");
+  const [typeName, setTypeName] = useState(null);
   const [editing, setEditing] = useState(null);
   const [query, setQuery] = useState("");
   const [dragId, setDragId] = useState(null);
   const [overId, setOverId] = useState(null);
+  const [trainings, setTrainings] = useState([]);
+  const [newTopic, setNewTopic] = useState("");
+  // Topik dimuat per jenis training yang ditautkan; { trainingId, items } agar tidak setState sinkron di efek.
+  const [topicsOf, setTopicsOf] = useState({ trainingId: null, items: [] });
 
   const load = useCallback(async () => {
-    const res = await api("/academy/ojt/criteria");
+    const [res, trainingList] = await Promise.all([api("/academy/ojt/criteria"), api("/academy/trainings")]);
+    setTrainings(trainingList.data);
     setCriterion(res.data.find((c) => String(c.id) === id) ?? null);
   }, [id]);
+
+  const trainingId = criterion?.training_id ?? null;
+
+  useEffect(() => {
+    if (!trainingId) return;
+    api(`/academy/topics?training_id=${trainingId}`)
+      .then((res) => setTopicsOf({ trainingId, items: res.data }))
+      .catch((err) => showToast(err.message, "error"));
+  }, [trainingId, showToast]);
+
+  const topics = topicsOf.trainingId === trainingId ? topicsOf.items : [];
+  // Topik nonaktif hanya tampil bila sub-skill itu sudah memakainya.
+  const topicOptions = (current) => topics.filter((t) => t.is_active || t.id === current);
 
   useEffect(() => {
     load().catch((err) => {
@@ -58,16 +77,40 @@ export default function OjtSubskills() {
 
   const add = (e) => {
     e.preventDefault();
-    send(`/academy/ojt/criteria/${id}/subskills`, "POST", { name }, () => setName(""));
+    send(`/academy/ojt/criteria/${id}/subskills`, "POST", { name, topic_id: Number(newTopic) }, () => {
+      setName("");
+      setNewTopic("");
+    });
   };
+
+  const changeTopic = (sub, value) => send(`/academy/ojt/subskills/${sub.id}`, "PUT", { topic_id: value === "" ? null : Number(value) });
 
   const saveName = (e) => {
     e.preventDefault();
     send(`/academy/ojt/subskills/${editing.id}`, "PUT", { name: editing.name }, () => setEditing(null));
   };
 
+  const renameType = (e) => {
+    e.preventDefault();
+    send(`/academy/ojt/criteria/${id}`, "PUT", { name: typeName }, () => setTypeName(null));
+  };
+
+  const removeType = async () => {
+    if (!window.confirm(`Hapus jenis ${criterion.name}?`)) return;
+    try {
+      await api(`/academy/ojt/criteria/${id}`, { method: "DELETE" });
+      navigate(`${BASE}/ojt-master/master/${criterion.master_id}`);
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  };
+
   const backButton = (
-    <button type="button" onClick={() => navigate(BASE)} className={ghostBtnCls}>
+    <button
+      type="button"
+      onClick={() => navigate(criterion ? `${BASE}/ojt-master/master/${criterion.master_id}` : `${BASE}/ojt-master`)}
+      className={ghostBtnCls}
+    >
       Kembali
     </button>
   );
@@ -82,8 +125,8 @@ export default function OjtSubskills() {
 
   if (criterion === null) {
     return (
-      <PageShell icon={HiOutlineListBullet} title="Sub-skill" subtitle="Kriteria OJT" action={backButton} toast={toast}>
-        <p className={`${cardCls} text-center text-sm text-slate-500`}>Kriteria tidak ditemukan</p>
+      <PageShell icon={HiOutlineListBullet} title="Sub-skill" subtitle="Jenis OJT" action={backButton} toast={toast}>
+        <p className={`${cardCls} text-center text-sm text-slate-500`}>Jenis tidak ditemukan</p>
       </PageShell>
     );
   }
@@ -95,12 +138,53 @@ export default function OjtSubskills() {
   return (
     <PageShell
       icon={HiOutlineListBullet}
-      title={`Sub-skill ${criterion.name}`}
-      subtitle={`Kriteria OJT · ${activeCount} sub-skill aktif`}
+      title={`${criterion.master_name} · ${criterion.name}`}
+      subtitle={`Jenis OJT · ${activeCount} sub-skill aktif`}
       action={backButton}
       toast={toast}
     >
-      <form onSubmit={add} className={`${cardCls} grid gap-3 md:grid-cols-[1fr_auto]`}>
+      <form onSubmit={renameType} className={`${cardCls} flex flex-col gap-3 sm:flex-row`}>
+        <input
+          value={typeName ?? criterion.name}
+          onChange={(e) => setTypeName(e.target.value)}
+          maxLength={200}
+          aria-label="Nama jenis"
+          className={inputCls}
+        />
+        <button
+          type="submit"
+          disabled={!(typeName ?? criterion.name).trim() || (typeName ?? criterion.name).trim() === criterion.name}
+          className={`${primaryBtnCls} shrink-0`}
+        >
+          Simpan Nama
+        </button>
+        <select
+          value={criterion.training_id ?? ""}
+          disabled={criterion.subskills.some((s) => s.topic_id)}
+          onChange={(e) => send(`/academy/ojt/criteria/${id}`, "PUT", { training_id: Number(e.target.value) })}
+          aria-label="Jenis training"
+          title={criterion.subskills.some((s) => s.topic_id) ? "Tidak bisa diganti karena sub-skill sudah punya topik" : undefined}
+          className={`${inputCls} sm:w-72 sm:shrink-0`}
+        >
+          <option value="" disabled>
+            Pilih jenis training
+          </option>
+          {trainings
+            .filter((t) => t.is_active || t.id === criterion.training_id)
+            .map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.master_name} · {t.name}
+              </option>
+            ))}
+        </select>
+        {criterion.subskills.length === 0 && criterion.batch_count === 0 && (
+          <button type="button" onClick={removeType} className={`${ghostBtnCls} shrink-0 text-rose-600`}>
+            Hapus Jenis
+          </button>
+        )}
+      </form>
+
+      <form onSubmit={add} className={`${cardCls} grid gap-3 md:grid-cols-[1fr_18rem_auto]`}>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -109,7 +193,21 @@ export default function OjtSubskills() {
           aria-label="Nama sub-skill"
           className={inputCls}
         />
-        <button type="submit" disabled={!name.trim()} className={primaryBtnCls}>
+        <select
+          value={newTopic}
+          onChange={(e) => setNewTopic(e.target.value)}
+          disabled={!trainingId}
+          aria-label="Topik sub-skill"
+          className={inputCls}
+        >
+          <option value="">{trainingId ? "Pilih topik" : "Pilih jenis training dulu"}</option>
+          {topicOptions(null).map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+        <button type="submit" disabled={!name.trim() || !newTopic} className={primaryBtnCls}>
           <HiOutlinePlus className="h-4 w-4" /> Tambah sub-skill
         </button>
       </form>
@@ -127,7 +225,8 @@ export default function OjtSubskills() {
             {query.trim() === ""
               ? "Tarik baris untuk mengatur urutan. Urutan dipakai di form penilaian OJT."
               : "Kosongkan pencarian untuk mengatur urutan."}{" "}
-            Sub-skill yang ditambah, diganti, atau diurutkan ulang di sini hanya berlaku untuk OJT yang dibuat sesudahnya.
+            Sub-skill yang ditambah, diganti, atau diurutkan ulang di sini hanya berlaku untuk OJT yang dibuat sesudahnya. Topik dari jenis training yang
+            dipilih, hanya sebagai penanda dan pengelompokan.
           </p>
         </div>
         <div className="overflow-x-auto">
@@ -136,6 +235,7 @@ export default function OjtSubskills() {
               <tr>
                 <th className="w-10 px-3 py-4" aria-label="Urutan" />
                 <th className="px-6 py-4">Sub-skill</th>
+                <th className="px-6 py-4">Topik</th>
                 <th className="px-6 py-4 text-center">Status</th>
                 <th className="px-6 py-4 text-center">Aksi</th>
               </tr>
@@ -143,7 +243,7 @@ export default function OjtSubskills() {
             <tbody className="divide-y divide-slate-100">
               {shown.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="px-6 py-10 text-center text-xs text-slate-400">
+                  <td colSpan={5} className="px-6 py-10 text-center text-xs text-slate-400">
                     {criterion.subskills.length === 0 ? "Belum ada sub-skill" : "Tidak ada hasil"}
                   </td>
                 </tr>
@@ -193,6 +293,24 @@ export default function OjtSubskills() {
                       ) : (
                         <span className="font-bold text-slate-800">{sub.name}</span>
                       )}
+                    </td>
+                    <td className="px-6 py-4">
+                      <select
+                        value={sub.topic_id ?? ""}
+                        disabled={!trainingId}
+                        onChange={(e) => changeTopic(sub, e.target.value)}
+                        aria-label={`Topik ${sub.name}`}
+                        className={inputCls}
+                      >
+                        <option value="" disabled>
+                          Belum ada topik
+                        </option>
+                        {topicOptions(sub.topic_id).map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                     <td className="px-6 py-4 text-center">
                       <StatusBadge active={sub.is_active} />

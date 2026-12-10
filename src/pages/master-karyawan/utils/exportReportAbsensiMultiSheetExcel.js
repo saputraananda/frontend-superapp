@@ -1,5 +1,6 @@
 import XLSXStyle from "xlsx-js-style";
 import { saveAs } from "file-saver";
+import { hoursToHM } from "./formatDuration";
 
 const C = {
 	headerBg: "1E3A5F",
@@ -227,8 +228,8 @@ export function exportReportAbsensiMultiSheetExcel({
 			"Lengkap",
 			"Belum Lengkap",
 			"Pengajuan Lembur (Approval)",
-			"Total Jam Lembur (Approval)",
-			"Total WOD / RO Earned (Jam)",
+			"Total Lembur (Approval)",
+			"Total WOD / RO Earned",
 		].map((h) => cell(h, headerStyle())),
 	];
 
@@ -261,8 +262,8 @@ export function exportReportAbsensiMultiSheetExcel({
 			cell(Number(emp.complete_count) || 0, { ...csCenter, font: { ...csCenter.font, bold: true, color: { rgb: "065F46" } } }),
 			cell(Number(emp.incomplete_count) || 0, { ...csCenter, font: { ...csCenter.font, color: { rgb: emp.incomplete_count > 0 ? "B91C1C" : C.textGray } } }),
 			cell(lemburCount, csCenter),
-			cell(totalLemburHours > 0 ? totalLemburHours.toLocaleString("id-ID", { maximumFractionDigits: 2 }) : "-", totalLemburHours > 0 ? { ...csNumBold, font: { ...csNumBold.font, color: { rgb: C.lemburViolet } } } : csCenter),
-			cell(roHours > 0 ? roHours.toLocaleString("id-ID", { maximumFractionDigits: 2 }) : "-", csCenter),
+			cell(totalLemburHours > 0 ? hoursToHM(totalLemburHours) : "-", totalLemburHours > 0 ? { ...csNumBold, font: { ...csNumBold.font, color: { rgb: C.lemburViolet } } } : csCenter),
+			cell(roHours > 0 ? hoursToHM(roHours) : "-", csCenter),
 		]);
 	});
 
@@ -324,7 +325,7 @@ export function exportReportAbsensiMultiSheetExcel({
 				"Durasi Kerja",
 				"Mode / Lokasi",
 				"Status Absensi",
-				"Jam Lembur (Approval)",
+				"Lembur (Approval)",
 				"Keterangan / Pekerjaan Lembur",
 			].map((h) => cell(h, headerStyle("1E3A5F"))),
 		];
@@ -395,7 +396,7 @@ export function exportReportAbsensiMultiSheetExcel({
 			if (rec) {
 				if (rec.late_compensation_type === "pending_overtime") {
 					const h = rec.late_compensation_hours || (rec.late_minutes ? Math.round((Number(rec.late_minutes) / 60) * 100) / 100 : 1);
-					statusDisplay = `${rec.status_label || "Hadir"} (Perlu Potong Lembur ${h}j)`;
+					statusDisplay = `${rec.status_label || "Hadir"} (Perlu Potong Lembur ${hoursToHM(h)})`;
 					statusStyle = {
 						...cellCenter,
 						font: { ...cellCenter.font, bold: true, color: { rgb: "B91C1C" } },
@@ -403,7 +404,7 @@ export function exportReportAbsensiMultiSheetExcel({
 				} else if (rec.is_late_waived) {
 					const h = rec.late_compensation_hours || (rec.late_minutes ? Math.round((Number(rec.late_minutes) / 60) * 100) / 100 : 0);
 					const typeLabel = rec.late_compensation_type === "replace_off" ? "RO" : "Lembur";
-					statusDisplay = `${rec.status_label || "Hadir"} (Ditutup ${h}j ${typeLabel})`;
+					statusDisplay = `${rec.status_label || "Hadir"} (Ditutup ${hoursToHM(h)} ${typeLabel})`;
 					statusStyle = {
 						...cellCenter,
 						font: { ...cellCenter.font, color: { rgb: "0369A1" } },
@@ -425,7 +426,7 @@ export function exportReportAbsensiMultiSheetExcel({
 				cell(rec ? calcDuration(rec.check_in_time, rec.check_out_time) : "-", cellCenter),
 				cell(rec?.mode_label || (rec ? "Harian" : "-"), cellCenter),
 				cell(statusDisplay, statusStyle),
-				cell(lemburHours > 0 ? lemburHours.toLocaleString("id-ID", { maximumFractionDigits: 2 }) : "-", lemburCellStyle),
+				cell(lemburHours > 0 ? hoursToHM(lemburHours) : "-", lemburCellStyle),
 				cell(rec?.lembur_description?.trim() || "-", cellLeft),
 			]);
 		});
@@ -446,8 +447,8 @@ export function exportReportAbsensiMultiSheetExcel({
 			empty(summaryStyle),
 			cell(`Total Hadir: ${totalHadirInPeriod} Hari`, summaryStyle),
 			empty(summaryStyle),
-			cell(`${totalLemburHoursInPeriod.toLocaleString("id-ID", { maximumFractionDigits: 2 })} Jam`, { ...summaryStyle, font: { ...summaryStyle.font, color: { rgb: C.lemburViolet } } }),
-			cell(`Total Lembur Disetujui: ${totalLemburHoursInPeriod.toLocaleString("id-ID", { maximumFractionDigits: 2 })} Jam`, { ...summaryStyle, alignment: { horizontal: "left", vertical: "center" } }),
+			cell(hoursToHM(totalLemburHoursInPeriod), { ...summaryStyle, font: { ...summaryStyle.font, color: { rgb: C.lemburViolet } } }),
+			cell(`Total Lembur Disetujui: ${hoursToHM(totalLemburHoursInPeriod)}`, { ...summaryStyle, alignment: { horizontal: "left", vertical: "center" } }),
 		]);
 		detailMerges.push(
 			{ s: { r: summaryRowIdx, c: 0 }, e: { r: summaryRowIdx, c: 4 } },

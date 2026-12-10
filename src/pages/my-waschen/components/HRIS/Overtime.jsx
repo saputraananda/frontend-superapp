@@ -40,6 +40,7 @@ import {
   MobileSkeleton,
   ExportExcelButton,
 } from "./hrisShared";
+import { TEAM_LABEL, teamName, teamDetail } from "./utils/overtimeTeams";
 
 /**
  * MEMORY: Halaman Lembur Alsa — style sama Perizinan/Kasbon.
@@ -64,6 +65,10 @@ const FLAG_LABEL = {
 
 const fmtTime = (t) => (t ? String(t).slice(0, 5) : "—");
 
+const outletKey = (w) => String(w.source_outlet_id ?? "none");
+const sumPcs = (list) => list.reduce((sum, w) => sum + (Number(w.pcs_worked) || 0), 0);
+const sumKg = (list) => Math.round(list.reduce((sum, w) => sum + (Number(w.kg_worked) || 0), 0) * 100) / 100;
+
 function OvertimeMobileCard({ row, submitting, onApprove, onReject, onDelete, onDetail }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm space-y-2">
@@ -81,6 +86,11 @@ function OvertimeMobileCard({ row, submitting, onApprove, onReject, onDelete, on
         {row.status === "berlangsung" ? " (aktif)" : ""}
       </p>
       <p className="text-[11px] text-slate-500 line-clamp-2">{row.reason}</p>
+      {(row.teams || []).map((t) => (
+        <p key={t.stage} className="text-[11px] text-slate-500">
+          <span className="font-semibold text-slate-700">{teamName(t.stage)}</span> · {teamDetail(t)}
+        </p>
+      ))}
       <div className="flex gap-1.5 pt-1">
         <button type="button" onClick={() => onDetail(row)} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] font-bold text-slate-600">
           Detail
@@ -124,6 +134,39 @@ export default function Overtime() {
   const [toast, setToast] = useState(null);
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailOutlet, setDetailOutlet] = useState("all");
+
+  const [detailStage, setDetailStage] = useState("all");
+
+  // Filter outlet asal nota + bagian/tim di modal detail; kartu total ikut hasil filter
+  const detailView = useMemo(() => {
+    const all = detail?.work_items || [];
+    const outlets = new Map();
+    for (const w of all) {
+      const key = outletKey(w);
+      const cur = outlets.get(key) || { key, name: w.source_outlet_name || "Tanpa outlet", notas: new Set() };
+      cur.notas.add(w.transaction_id);
+      outlets.set(key, cur);
+    }
+    const byOutlet = detailOutlet === "all" ? all : all.filter((w) => outletKey(w) === detailOutlet);
+    const teams = Object.keys(TEAM_LABEL)
+      .filter((stage) => all.some((w) => w.stage === stage))
+      .map((stage) => {
+        const list = byOutlet.filter((w) => w.stage === stage);
+        return { stage, name: TEAM_LABEL[stage], count: list.length, pcs: sumPcs(list), kg: sumKg(list) };
+      });
+    const items = detailStage === "all" ? byOutlet : byOutlet.filter((w) => w.stage === detailStage);
+    return {
+      teams,
+      roles: [...new Set(all.map((w) => w.role_used).filter(Boolean))].join(", "),
+      outlets: [...outlets.values()].sort((a, b) => a.name.localeCompare(b.name, "id")),
+      notaCount: new Set(all.map((w) => w.transaction_id)).size,
+      items,
+      pcs: sumPcs(items),
+      kg: sumKg(items),
+      overtime: items.filter((w) => w.work_time_flag === "overtime").length,
+    };
+  }, [detail, detailOutlet, detailStage]);
 
   const showToast = (type, message) => {
     setToast({ type, message });
@@ -193,6 +236,8 @@ export default function Overtime() {
 
   const openDetail = async (row) => {
     setDetailLoading(true);
+    setDetailOutlet("all");
+    setDetailStage("all");
     try {
       const res = await api(`/waschen/hris/overtime/${row.id}`);
       setDetail(res.data || null);
@@ -384,6 +429,7 @@ export default function Overtime() {
                     <SortTh col="overtime_date" label="Tanggal" sort={sort} onSort={toggleSort} />
                     <th className="px-4 py-3 font-semibold">Jam</th>
                     <th className="px-4 py-3 font-semibold">Alasan</th>
+                    <th className="px-4 py-3 font-semibold">Bagian / Tim</th>
                     <SortTh col="status" label="Status" sort={sort} onSort={toggleSort} className="text-center" />
                     <th className="px-4 py-3 font-semibold text-center">Aksi</th>
                   </tr>
@@ -399,6 +445,14 @@ export default function Overtime() {
                       <td className="px-4 py-3.5 text-slate-600">{fmtDateShort(r.overtime_date)}</td>
                       <td className="px-4 py-3.5 text-slate-600 font-semibold">{fmtTime(r.start_time)}–{fmtTime(r.end_time)}</td>
                       <td className="px-4 py-3.5 text-slate-600 max-w-xs truncate" title={r.reason}>{r.reason}</td>
+                      <td className="px-4 py-3.5 whitespace-nowrap">
+                        {r.teams?.length ? r.teams.map((t) => (
+                          <div key={t.stage} className="py-0.5">
+                            <p className="font-semibold text-slate-700">{teamName(t.stage)}</p>
+                            <p className="text-[10px] text-slate-400">{teamDetail(t)}</p>
+                          </div>
+                        )) : <span className="text-slate-400">—</span>}
+                      </td>
                       <td className="px-4 py-3.5 text-center">
                         <span className={cn("inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-bold", leaveStatusBadge(r.status))}>{capitalizeStatus(r.status)}</span>
                       </td>
@@ -434,7 +488,7 @@ export default function Overtime() {
       {/* Detail pengerjaan */}
       {(detail || detailLoading) && createPortal(
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm" onClick={() => !detailLoading && setDetail(null)}>
-          <div className="w-full max-w-3xl max-h-[90vh] overflow-hidden rounded-2xl bg-white shadow-2xl border flex flex-col" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-4xl max-h-[90vh] overflow-hidden rounded-2xl bg-white shadow-2xl border flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b px-5 py-4 bg-slate-50/50 shrink-0">
               <h3 className="font-bold text-sm">Detail Pengerjaan Lembur</h3>
               <button type="button" onClick={() => setDetail(null)}><HiOutlineXMark className="h-5 w-5 text-slate-400" /></button>
@@ -448,6 +502,7 @@ export default function Overtime() {
                     <div>
                       <p className="text-[10px] uppercase text-slate-400 font-bold">Karyawan</p>
                       <p className="font-semibold text-slate-800">{fmtEmployeeName(detail.overtime.employee_name)}</p>
+                      {detailView.roles && <p className="text-[10px] text-slate-400">Role: {detailView.roles}</p>}
                     </div>
                     <div>
                       <p className="text-[10px] uppercase text-slate-400 font-bold">Tanggal</p>
@@ -467,11 +522,37 @@ export default function Overtime() {
                   <p className="text-slate-600"><span className="font-semibold">Alasan:</span> {detail.overtime.reason || "—"}</p>
                   <p className="text-slate-600 whitespace-pre-wrap"><span className="font-semibold">Catatan Kerja:</span> {detail.overtime.work_note || "—"}</p>
 
+                  {detailView.teams.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 text-[10px] uppercase text-slate-400 font-bold">Bagian / Tim yang Dikerjakan</p>
+                      <FilterScroll>
+                        <FilterPill active={detailStage === "all"} onClick={() => setDetailStage("all")}>Semua Bagian</FilterPill>
+                        {detailView.teams.map((t) => (
+                          <FilterPill key={t.stage} active={detailStage === t.stage} onClick={() => setDetailStage(t.stage)}>
+                            {t.name} · {t.count} item · {t.pcs} pcs · {t.kg} kg
+                          </FilterPill>
+                        ))}
+                      </FilterScroll>
+                    </div>
+                  )}
+
+                  {detailView.outlets.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 text-[10px] uppercase text-slate-400 font-bold">Outlet Asal Nota</p>
+                      <FilterScroll>
+                        <FilterPill active={detailOutlet === "all"} onClick={() => setDetailOutlet("all")}>Semua ({detailView.notaCount} nota)</FilterPill>
+                        {detailView.outlets.map((o) => (
+                          <FilterPill key={o.key} active={detailOutlet === o.key} onClick={() => setDetailOutlet(o.key)}>{o.name} ({o.notas.size} nota)</FilterPill>
+                        ))}
+                      </FilterScroll>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    <div className="rounded-xl border bg-slate-50 p-2.5"><p className="text-[10px] text-slate-400 font-bold">Item</p><p className="text-lg font-bold text-slate-800">{detail.totals.items}</p></div>
-                    <div className="rounded-xl border bg-slate-50 p-2.5"><p className="text-[10px] text-slate-400 font-bold">PCS</p><p className="text-lg font-bold text-slate-800">{detail.totals.pcs}</p></div>
-                    <div className="rounded-xl border bg-slate-50 p-2.5"><p className="text-[10px] text-slate-400 font-bold">KG</p><p className="text-lg font-bold text-slate-800">{detail.totals.kg}</p></div>
-                    <div className="rounded-xl border bg-emerald-50 p-2.5"><p className="text-[10px] text-emerald-600 font-bold">Flag Lembur</p><p className="text-lg font-bold text-emerald-800">{detail.totals.overtime}</p></div>
+                    <div className="rounded-xl border bg-slate-50 p-2.5"><p className="text-[10px] text-slate-400 font-bold">Item</p><p className="text-lg font-bold text-slate-800">{detailView.items.length}</p></div>
+                    <div className="rounded-xl border bg-slate-50 p-2.5"><p className="text-[10px] text-slate-400 font-bold">PCS</p><p className="text-lg font-bold text-slate-800">{detailView.pcs}</p></div>
+                    <div className="rounded-xl border bg-slate-50 p-2.5"><p className="text-[10px] text-slate-400 font-bold">KG</p><p className="text-lg font-bold text-slate-800">{detailView.kg}</p></div>
+                    <div className="rounded-xl border bg-emerald-50 p-2.5"><p className="text-[10px] text-emerald-600 font-bold">Flag Lembur</p><p className="text-lg font-bold text-emerald-800">{detailView.overtime}</p></div>
                   </div>
 
                   {detail.work_items.length === 0 ? (
@@ -483,8 +564,9 @@ export default function Overtime() {
                           <tr>
                             <th className="px-3 py-2">Tgl Kerja</th>
                             <th className="px-3 py-2">Nota</th>
+                            <th className="px-3 py-2">Outlet Asal</th>
                             <th className="px-3 py-2">Item</th>
-                            <th className="px-3 py-2">Stage</th>
+                            <th className="px-3 py-2">Bagian</th>
                             <th className="px-3 py-2">Qty</th>
                             <th className="px-3 py-2">PCS</th>
                             <th className="px-3 py-2">Selesai</th>
@@ -492,7 +574,7 @@ export default function Overtime() {
                           </tr>
                         </thead>
                         <tbody className="divide-y">
-                          {detail.work_items.map((w) => {
+                          {detailView.items.map((w) => {
                             const fl = FLAG_LABEL[w.work_time_flag] || FLAG_LABEL.normal;
                             return (
                               <tr key={w.progress_id}>
@@ -506,8 +588,9 @@ export default function Overtime() {
                                     </p>
                                   ) : null}
                                 </td>
+                                <td className="px-3 py-2 text-slate-600">{w.source_outlet_name || "—"}</td>
                                 <td className="px-3 py-2 text-slate-700">{w.service_name}</td>
-                                <td className="px-3 py-2 capitalize text-slate-600">{w.stage}</td>
+                                <td className="px-3 py-2 capitalize text-slate-600">{TEAM_LABEL[w.stage] || w.stage}</td>
                                 <td className="px-3 py-2">{w.qty_display} {w.qty_unit}</td>
                                 <td className="px-3 py-2">{w.pcs_worked || "—"}</td>
                                 <td className="px-3 py-2 text-slate-500">{fmtDateTime(w.completed_at)}</td>

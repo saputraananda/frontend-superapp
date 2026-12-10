@@ -342,9 +342,9 @@ export function exportAbsensiExcel({
 
 
   // ── Build Worksheet 2: Resume Karyawan ───────────────────────────────────
-  // Layout: # | Nama | Keterangan | [Jam Kerja×5] | Total Hari Kerja | Total Kehadiran | Total Lembur Harian | Jam Kerja Wajib | Jam Lembur | [Pengajuan×3] | [Leader×4]
-  // Total cols: 3 + 5 + 5 + 3 + 4 = 20
-  const TOTAL_S2 = 20;
+  // Layout: # | Nama | Keterangan | [Jam Kerja×5] | Total Hari Kerja | Total Kehadiran | Total Lembur Harian | Jam Kerja Wajib | Jam Kerja Total | Jam Lembur | [Pengajuan×3] | [Leader×4]
+  // Total cols: 3 + 5 + 6 + 3 + 4 = 21
+  const TOTAL_S2 = 21;
 
   // Compute period stats: total days in cutoff, minus 4 weekend/holiday
   let totalPeriodDays = 0;
@@ -399,6 +399,7 @@ export function exportAbsensiExcel({
   const kehadiranHdr  = statHdrStyle("065F46"); // dark emerald
   const lemburHarHdr  = statHdrStyle("7F1D1D"); // dark red
   const jwajibHdr     = statHdrStyle("1C3D5A"); // navy
+  const jtotalHdr     = statHdrStyle("0E7490"); // dark cyan
   const jlemburHdr    = statHdrStyle("5B21B6"); // dark purple
 
   summaryWsData.push([
@@ -411,7 +412,8 @@ export function exportAbsensiExcel({
     cell("Total Kehadiran",     kehadiranHdr),            // col 9  — merge r3-r4
     cell("Total Lembur Harian", lemburHarHdr),            // col 10 — merge r3-r4
     cell("Jam Kerja Wajib",     jwajibHdr),               // col 11 — merge r3-r4
-    cell("Jam Lembur",          jlemburHdr),              // col 12 — merge r3-r4
+    cell("Jam Kerja Total",     jtotalHdr),               // col 12 — merge r3-r4
+    cell("Jam Lembur",          jlemburHdr),              // col 13 — merge r3-r4
     cell("Pengajuan Karyawan", groupHeaderPengajuan),     // 3 cols
     empty(emptyGroupStyle), empty(emptyGroupStyle),
     cell("Laporan Leader", groupHeaderLeader),            // 4 cols
@@ -419,16 +421,16 @@ export function exportAbsensiExcel({
   ]);
 
   // Row 4: Column sub-headers
-  // Stat cols (8-12) intentionally blank here — they merge vertically with row 3 headers above
+  // Stat cols (8-13) intentionally blank here — they merge vertically with row 3 headers above
   const SUM_HEADERS = [
     "#", "Nama Karyawan", "Keterangan",
     "Total Pagi", "Total Siang", "Total Sore", "Total Lembur", "Grand Total",
-    "", "", "", "", "",  // merged from row 3 (stat cols)
+    "", "", "", "", "", "",  // merged from row 3 (stat cols)
     "Sakit", "Izin", "Cuti",
     "Sakit", "Izin", "Alfa", "Telat",
   ];
   summaryWsData.push(SUM_HEADERS.map((h, i) =>
-    (i >= 8 && i <= 12) ? empty(headerStyle) : cell(h, headerStyle)
+    (i >= 8 && i <= 13) ? empty(headerStyle) : cell(h, headerStyle)
   ));
 
   // Build employee summary map
@@ -513,7 +515,9 @@ export function exportAbsensiExcel({
     const lemburHarian = Math.max(0, kehadiran - totalHariKerja);
     // Jam Kerja Wajib: 8 jam × total hari kerja dalam periode
     const jamKerjaWajibMin = totalHariKerja * 8 * 60;
-    const jamLemburMin = Math.max(0, grandMin - jamKerjaWajibMin);
+    // Jam Kerja Total: 8 jam × total kehadiran; Jam Lembur = Grand Total − Jam Kerja Total
+    const jamKerjaTotalMin = kehadiran * 8 * 60;
+    const jamLemburMin = Math.max(0, grandMin - jamKerjaTotalMin);
 
     // Leave data
     const leaveData = (emp.employee_id && leaveResumeMap.get(emp.employee_id)) || {};
@@ -540,6 +544,7 @@ export function exportAbsensiExcel({
       cell(String(kehadiran),          statCellStyle(isAlt, kehadiran < totalHariKerja, "DCFCE7", "065F46")),
       cell(fmtCount(lemburHarian),     statCellStyle(isAlt, lemburHarian > 0, "FEE2E2", "DC2626")),
       cell(formatMinutes(jamKerjaWajibMin), csCenter),
+      cell(formatMinutes(jamKerjaTotalMin), csCenter),
       cell(jamLemburMin > 0 ? formatMinutes(jamLemburMin) : "-", statCellStyle(isAlt, jamLemburMin > 0, "F3E8FF", "7C3AED")),
       // Pengajuan
       cell(fmtCount(pSakit), makePengajuanStyle(isAlt, pSakit)),
@@ -568,10 +573,11 @@ export function exportAbsensiExcel({
     { s: { r: 3, c: 9  }, e: { r: 4, c: 9  } }, // Total Kehadiran
     { s: { r: 3, c: 10 }, e: { r: 4, c: 10 } }, // Total Lembur Harian
     { s: { r: 3, c: 11 }, e: { r: 4, c: 11 } }, // Jam Kerja Wajib
-    { s: { r: 3, c: 12 }, e: { r: 4, c: 12 } }, // Jam Lembur
+    { s: { r: 3, c: 12 }, e: { r: 4, c: 12 } }, // Jam Kerja Total
+    { s: { r: 3, c: 13 }, e: { r: 4, c: 13 } }, // Jam Lembur
     // Pengajuan & Leader: horizontal row 3, sub-headers in row 4
-    { s: { r: 3, c: 13 }, e: { r: 3, c: 15 } }, // Pengajuan (3 cols)
-    { s: { r: 3, c: 16 }, e: { r: 3, c: 19 } }, // Leader (4 cols)
+    { s: { r: 3, c: 14 }, e: { r: 3, c: 16 } }, // Pengajuan (3 cols)
+    { s: { r: 3, c: 17 }, e: { r: 3, c: 20 } }, // Leader (4 cols)
   ];
   ws2["!cols"] = [
     { wch: 5  }, // #
@@ -586,6 +592,7 @@ export function exportAbsensiExcel({
     { wch: 12 }, // Total Kehadiran
     { wch: 14 }, // Total Lembur Harian
     { wch: 13 }, // Jam Kerja Wajib
+    { wch: 13 }, // Jam Kerja Total
     { wch: 12 }, // Jam Lembur
     { wch: 9  }, // P.Sakit
     { wch: 9  }, // P.Izin
