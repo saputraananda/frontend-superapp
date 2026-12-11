@@ -1530,6 +1530,124 @@ export default function AbsensiManajemenIKM() {
 						</div>
 					</div>
 
+					{/* Mobile: kartu per record */}
+					<div className="md:hidden divide-y divide-slate-100">
+						{loading &&
+							Array.from({ length: 3 }).map((_, i) => (
+								<div key={i} className="space-y-2 px-4 py-4 animate-pulse">
+									<div className="h-3 w-1/2 rounded bg-slate-200" />
+									<div className="h-3 w-3/4 rounded bg-slate-100" />
+									<div className="h-3 w-2/3 rounded bg-slate-100" />
+								</div>
+							))}
+
+						{!loading && displayedRecords.length === 0 && (
+							<div className="flex flex-col items-center gap-2 px-4 py-14 text-center text-slate-400">
+								<HiOutlineDocumentCheck className="h-9 w-9 opacity-40" />
+								<p className="text-sm">Data absensi manajemen tidak ditemukan pada filter aktif.</p>
+							</div>
+						)}
+
+						{!loading &&
+							displayedRecords.map((row) => {
+								const duration = calcDuration(row.check_in_time, row.check_out_time);
+								return (
+									<div key={row.mgmt_record_id} className="space-y-3 px-4 py-4">
+										<div className="flex items-start justify-between gap-2">
+											<div className="min-w-0">
+												<div className="text-sm font-bold text-slate-800">{row.employee_name}</div>
+												<div className="text-[11px] text-slate-400">
+													{row.employee_code || "-"} · {row.jabatan || "-"}
+												</div>
+												<div className="mt-0.5 text-xs text-slate-600">{formatDateOnly(row.work_date)}</div>
+											</div>
+											<StatusBadge label={row.status_label} />
+										</div>
+
+										<div className="grid grid-cols-2 gap-3">
+											<div className="rounded-lg bg-slate-50 p-2.5">
+												<div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Absen In</div>
+												<div className="mt-0.5 text-xs text-slate-700">{formatDateTime(row.check_in_time)}</div>
+												<div className="mt-2 flex items-center gap-2">
+													{row.check_in_photo_url && (
+														<PhotoThumb
+															url={row.check_in_photo_url}
+															label={`Foto absen in ${row.employee_name}`}
+															onOpen={(url, label) => setPhotoViewer({ url, label })}
+														/>
+													)}
+													{row.check_in_lat && (
+														<a
+															href={`https://www.google.com/maps?q=${row.check_in_lat},${row.check_in_lng}`}
+															target="_blank"
+															rel="noreferrer"
+															className="flex items-center gap-1 text-xs text-blue-600 hover:underline"
+														>
+															<HiOutlineMapPin className="h-3 w-3 shrink-0" />
+															<span>Lokasi</span>
+														</a>
+													)}
+												</div>
+											</div>
+											<div className="rounded-lg bg-slate-50 p-2.5">
+												<div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Absen Out</div>
+												<div className="mt-0.5 text-xs text-slate-700">{formatDateTime(row.check_out_time)}</div>
+												<div className="mt-2 flex items-center gap-2">
+													{row.check_out_photo_url && (
+														<PhotoThumb
+															url={row.check_out_photo_url}
+															label={`Foto absen out ${row.employee_name}`}
+															onOpen={(url, label) => setPhotoViewer({ url, label })}
+														/>
+													)}
+													{row.check_out_lat && (
+														<a
+															href={`https://www.google.com/maps?q=${row.check_out_lat},${row.check_out_lng}`}
+															target="_blank"
+															rel="noreferrer"
+															className="flex items-center gap-1 text-xs text-blue-600 hover:underline"
+														>
+															<HiOutlineMapPin className="h-3 w-3 shrink-0" />
+															<span>Lokasi</span>
+														</a>
+													)}
+												</div>
+											</div>
+										</div>
+
+										<div className="flex items-center justify-between gap-2">
+											{duration ? (
+												<span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+													<HiOutlineClock className="h-3 w-3" /> {duration}
+												</span>
+											) : (
+												<span className="text-slate-300 text-xs">-</span>
+											)}
+											<div className="flex items-center gap-2">
+												<button
+													type="button"
+													onClick={() => setEditModal(row)}
+													className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+												>
+													<HiOutlinePencilSquare className="h-3.5 w-3.5" />
+													Edit
+												</button>
+												<button
+													type="button"
+													onClick={() => openDeleteModal(row)}
+													disabled={deletingId === row.mgmt_record_id}
+													className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60 disabled:cursor-not-allowed"
+												>
+													<HiOutlineTrash className="h-3.5 w-3.5" />
+													{deletingId === row.mgmt_record_id ? "Menghapus..." : "Delete"}
+												</button>
+											</div>
+										</div>
+									</div>
+								);
+							})}
+					</div>
+
 					<div className="hidden md:block overflow-x-auto">
 						<table className="min-w-full text-sm">
 							<thead className="bg-slate-50 border-b border-slate-100">
