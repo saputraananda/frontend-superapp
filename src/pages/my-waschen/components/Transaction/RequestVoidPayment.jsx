@@ -378,12 +378,16 @@ export default function RequestVoidPayment({ outlets = [], onChanged }) {
               </button>
             </div>
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <OutletFilterSelect outlets={outlets} value={outletId} onChange={setOutletId} className="w-full sm:w-56 sm:shrink-0" />
-            <div className="min-w-0 flex-1">
-              <CutoffPeriodFilter cutoff={cutoff} variant="compact" allowAll showAll={allPeriods} onShowAllChange={setAllPeriods} allLabel="Semua Periode" />
-            </div>
-          </div>
+          <CutoffPeriodFilter
+            cutoff={cutoff}
+            variant="compact"
+            allowAll
+            showAll={allPeriods}
+            onShowAllChange={setAllPeriods}
+            allLabel="Semua Periode"
+            showPeriodBadge={!allPeriods}
+            leading={<OutletFilterSelect outlets={outlets} value={outletId} onChange={setOutletId} />}
+          />
           <p className="text-[10px] text-slate-400">Periode berdasarkan tanggal pengajuan. Nota tidak dihapus — hanya pembayaran terakhirnya yang dibatalkan. Klik baris untuk melihat rincian nota.</p>
         </div>
 

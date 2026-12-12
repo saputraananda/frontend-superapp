@@ -10,6 +10,7 @@ import {
 } from "react-icons/hi2";
 import { api } from "../../../../lib/api";
 import { PhotoViewerModal } from "../HRIS/hrisShared";
+import { INPUT_COMPACT } from "../CutoffPeriodFilter";
 
 export function cn(...classes) {
   return classes.filter(Boolean).join(" ");
@@ -21,7 +22,7 @@ export function OutletFilterSelect({ outlets = [], value, onChange, className })
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className={cn("rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs outline-none focus:border-[#5f1340]", className)}
+      className={cn(INPUT_COMPACT, className)}
     >
       <option value="">Semua Outlet</option>
       {outlets.map((o) => (

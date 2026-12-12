@@ -242,7 +242,7 @@ export default function RequestRefundTransaction({ outlets = [], onChanged }) {
               className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-xs outline-none focus:border-sky-500"
             />
           </div>
-          <OutletFilterSelect outlets={outlets} value={outletId} onChange={setOutletId} className="w-full py-2 sm:w-52 sm:shrink-0" />
+          <OutletFilterSelect outlets={outlets} value={outletId} onChange={setOutletId} className="w-full py-2 sm:w-52 sm:shrink-0 sm:flex-none" />
           <div className="flex flex-wrap items-center gap-2">
             {["Pending", "Approved", "Rejected", "Semua"].map((f) => (
               <button

@@ -259,48 +259,70 @@ export default function RevenueDashboard() {
 
             {/* Desktop */}
             <div className="hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[860px] text-sm">
+              <table className="w-full min-w-[900px] table-fixed border-separate border-spacing-0 text-sm">
+                <colgroup>
+                  <col className="w-[19%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[13%]" />
+                  <col className="w-[13%]" />
+                  <col className="w-[13%]" />
+                </colgroup>
                 <thead>
-                  <tr className="whitespace-nowrap border-b border-slate-200 text-left text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    <th className="pb-3 pr-4">Outlet</th>
-                    <th className="pb-3 pr-4 text-right">Target Periode</th>
-                    <th className="pb-3 pr-4 text-right">Target s.d. Hari Ini</th>
-                    <th className="pb-3 pr-4 text-right">Capaian</th>
-                    <th className="pb-3 pr-4 text-center">Achievement</th>
-                    <th className="pb-3 pr-4 text-right">Gap</th>
-                    <th className="pb-3 text-center">Status</th>
+                  <tr className="whitespace-nowrap text-center text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    {["Outlet", "Target Periode", "Target s.d. Hari Ini", "Capaian", "Achievement", "Gap", "Status"].map((h, i, arr) => (
+                      <th
+                        key={h}
+                        className={cn(
+                          "border-y border-slate-200 bg-slate-50 px-3 py-3 text-center",
+                          i === 0 && "rounded-l-xl border-l",
+                          i === arr.length - 1 && "rounded-r-xl border-r"
+                        )}
+                      >
+                        {h}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
                   {outletRows.map((o) => (
-                    <tr key={o.outlet_id} className="border-b border-slate-100 transition hover:bg-slate-50/60">
-                      <td className="py-3.5 pr-4">
-                        <p className="whitespace-nowrap font-semibold text-slate-800" title={o.outlet_name}>{shortOutlet(o.outlet_name)}</p>
+                    <tr key={o.outlet_id} className="group">
+                      <td className="border-b border-slate-100 px-3 py-3.5 group-hover:bg-slate-50/70">
+                        <p className="truncate font-semibold text-slate-800" title={o.outlet_name}>{shortOutlet(o.outlet_name)}</p>
                         <p className="text-[11px] text-slate-400">{fmtNum(o.nota_count)} nota dibayar</p>
                       </td>
-                      <td className="whitespace-nowrap py-3 pr-4 text-right text-slate-600">{o.has_target ? fmtIDR(o.target_period) : "—"}</td>
-                      <td className="whitespace-nowrap py-3 pr-4 text-right text-slate-600">{o.has_target ? fmtIDR(o.target_to_date) : "—"}</td>
-                      <td className="whitespace-nowrap py-3 pr-4 text-right font-bold text-slate-800">{fmtIDR(o.revenue)}</td>
-                      <td className="py-3 pr-4 text-center"><AchievementPill o={o} /></td>
-                      <td className={cn("whitespace-nowrap py-3 pr-4 text-right font-semibold", !o.has_target ? "text-slate-400" : o.gap >= 0 ? "text-emerald-600" : "text-rose-500")}>
-                        {o.has_target ? `${o.gap >= 0 ? "+" : ""}${fmtIDR(o.gap)}` : "—"}
+                      <td className="whitespace-nowrap border-b border-slate-100 px-3 py-3.5 text-center tabular-nums text-slate-600 group-hover:bg-slate-50/70">{o.has_target ? fmtIDR(o.target_period) : <Dash />}</td>
+                      <td className="whitespace-nowrap border-b border-slate-100 px-3 py-3.5 text-center tabular-nums text-slate-600 group-hover:bg-slate-50/70">{o.has_target ? fmtIDR(o.target_to_date) : <Dash />}</td>
+                      <td className="whitespace-nowrap border-b border-slate-100 px-3 py-3.5 text-center font-bold tabular-nums text-slate-800 group-hover:bg-slate-50/70">{fmtIDR(o.revenue)}</td>
+                      <td className="border-b border-slate-100 px-3 py-3.5 text-center group-hover:bg-slate-50/70">
+                        <AchievementCell o={o} />
                       </td>
-                      <td className="py-3 text-center"><StatusBadge o={o} /></td>
+                      <td className={cn("whitespace-nowrap border-b border-slate-100 px-3 py-3.5 text-center font-semibold tabular-nums group-hover:bg-slate-50/70", o.gap >= 0 ? "text-emerald-600" : "text-rose-500")}>
+                        {o.has_target ? `${o.gap >= 0 ? "+" : ""}${fmtIDR(o.gap)}` : <Dash />}
+                      </td>
+                      <td className="border-b border-slate-100 px-3 py-3.5 text-center group-hover:bg-slate-50/70"><StatusBadge o={o} /></td>
                     </tr>
                   ))}
                 </tbody>
                 {outletRows.length > 1 && (
                   <tfoot>
-                    <tr className="border-t-2 border-slate-200 font-bold text-slate-800">
-                      <td className="pt-3 pr-4">Total</td>
-                      <td className="whitespace-nowrap pt-3 pr-4 text-right">{fmtIDR(s.target_period)}</td>
-                      <td className="whitespace-nowrap pt-3 pr-4 text-right">{fmtIDR(s.target_to_date)}</td>
-                      <td className="whitespace-nowrap pt-3 pr-4 text-right">{fmtIDR(s.revenue)}</td>
-                      <td className="pt-3 pr-4 text-center">{hasTarget ? <AchievementPill o={{ has_target: true, achievement_pct: s.achievement_pct, gap: s.gap }} /> : "—"}</td>
-                      <td className={cn("whitespace-nowrap pt-3 pr-4 text-right", s.gap >= 0 ? "text-emerald-600" : "text-rose-500")}>
-                        {hasTarget ? `${s.gap >= 0 ? "+" : ""}${fmtIDR(s.gap)}` : "—"}
+                    <tr className="font-bold text-slate-800">
+                      <td className="rounded-l-xl bg-[#5f1340]/[0.06] px-3 py-3.5">
+                        Total
                       </td>
-                      <td />
+                      <td className="whitespace-nowrap bg-[#5f1340]/[0.06] px-3 py-3.5 text-center tabular-nums">{fmtIDR(s.target_period)}</td>
+                      <td className="whitespace-nowrap bg-[#5f1340]/[0.06] px-3 py-3.5 text-center tabular-nums">{fmtIDR(s.target_to_date)}</td>
+                      <td className="whitespace-nowrap bg-[#5f1340]/[0.06] px-3 py-3.5 text-center tabular-nums text-[#5f1340]">{fmtIDR(s.revenue)}</td>
+                      <td className="bg-[#5f1340]/[0.06] px-3 py-3.5 text-center">
+                        {hasTarget ? (
+                          <AchievementCell o={{ has_target: true, achievement_pct: s.achievement_pct, gap: s.gap }} />
+                        ) : <Dash />}
+                      </td>
+                      <td className={cn("whitespace-nowrap bg-[#5f1340]/[0.06] px-3 py-3.5 text-center tabular-nums", s.gap >= 0 ? "text-emerald-600" : "text-rose-500")}>
+                        {hasTarget ? `${s.gap >= 0 ? "+" : ""}${fmtIDR(s.gap)}` : <Dash />}
+                      </td>
+                      <td className="rounded-r-xl bg-[#5f1340]/[0.06] px-3 py-3.5" />
                     </tr>
                   </tfoot>
                 )}
@@ -365,6 +387,16 @@ function AchievementPill({ o, inline = false }) {
       {pct(v)}
     </span>
   );
+}
+
+function Dash() {
+  return <span className="text-slate-300">—</span>;
+}
+
+/** Achievement: persen saja (tanpa bar). */
+function AchievementCell({ o }) {
+  if (!o.has_target) return <Dash />;
+  return <AchievementPill o={o} />;
 }
 
 function StatusBadge({ o }) {
