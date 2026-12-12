@@ -573,7 +573,55 @@ function ProductionOutletSummary({ items = [] }) {
   );
 }
 
-function ItemCard({ item, index, saving, onStatusChange, open, onToggle, onViewPhoto, notaOutletName }) {
+// Sama dengan backend transferItemToCleanox: item yang sudah siap/selesai tidak bisa dialihkan ke Cleanox
+const CLEANOX_TRANSFER_BLOCKED = new Set(["Siap Diambil", "Siap Diantar", "Sedang Diantar", "Selesai", "Dibatalkan"]);
+
+/** Alihkan item ke antrean Cleanox By Waschen (kasir lupa centang / rencana berubah), konfirmasi dua langkah. */
+function CleanoxTransferBar({ item, onTransfer }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    setBusy(true);
+    try {
+      await onTransfer(item);
+    } finally {
+      setBusy(false);
+      setConfirming(false);
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-200 bg-cyan-50/70 px-3 py-2">
+      <p className="min-w-0 text-[11px] font-semibold text-cyan-900">
+        {confirming
+          ? `Alihkan ${item.service_name || "item ini"} ke antrean Cleanox By Waschen? Status & harga item tidak berubah.`
+          : "Harusnya dikerjakan tim Cleanox? Alihkan item ini ke antrean Cleanox By Waschen."}
+      </p>
+      <div className="flex shrink-0 items-center gap-1.5">
+        {confirming && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setConfirming(false)}
+            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-60"
+          >
+            Batal
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={confirming ? submit : () => setConfirming(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-700 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-cyan-800 disabled:opacity-60"
+        >
+          {busy ? <HiOutlineArrowPath className="h-3.5 w-3.5 animate-spin" /> : <HiOutlineSparkles className="h-3.5 w-3.5" />}
+          {confirming ? "Ya, Transfer" : "Transfer ke Cleanox"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ItemCard({ item, index, saving, onStatusChange, open, onToggle, onViewPhoto, notaOutletName, onTransferCleanox }) {
   // Foto kondisi item (bisa >1) diunggah frontliner lewat POS → dilayani pos.mywaschen.com; fallback foto tunggal lama
   const photos = (Array.isArray(item.photos) && item.photos.length ? item.photos : item.photo_url ? [{ photo_url: item.photo_url }] : [])
     .map((p) => waschenPosUploadUrl(p.photo_url))
@@ -684,6 +732,9 @@ function ItemCard({ item, index, saving, onStatusChange, open, onToggle, onViewP
 
       {open && (
         <div className="space-y-3 border-t border-slate-100 bg-slate-50/60 px-3 py-3 sm:px-4">
+          {Number(item.is_cleanox) !== 1 && Number(item.is_production) !== 0 && !CLEANOX_TRANSFER_BLOCKED.has(item.item_work_status) && (
+            <CleanoxTransferBar item={item} onTransfer={onTransferCleanox} />
+          )}
           <div>
             <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Foto item {photos.length > 0 && <span className="tabular-nums">· {photos.length}</span>}
@@ -812,6 +863,16 @@ export default function DetailTransaction() {
       showToast("error", err.message || "Gagal update status");
     } finally {
       setSavingItem(null);
+    }
+  };
+
+  const transferToCleanox = async (item) => {
+    try {
+      const res = await api(`/waschen/transactions/${id}/items/${item.id}/transfer-cleanox`, { method: "PATCH" });
+      showToast("success", res.message || "Item dialihkan ke Cleanox");
+      await load(true);
+    } catch (err) {
+      showToast("error", err.message || "Gagal mengalihkan item ke Cleanox");
     }
   };
 
@@ -1056,6 +1117,7 @@ export default function DetailTransaction() {
                       onToggle={() => toggleItem(item.id)}
                       onViewPhoto={setPhotoViewer}
                       notaOutletName={order?.branch || order?.outletName}
+                      onTransferCleanox={transferToCleanox}
                     />
                   ))}
                 </ul>
