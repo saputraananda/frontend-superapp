@@ -15,6 +15,27 @@ export function cn(...classes) {
   return classes.filter(Boolean).join(" ");
 }
 
+/** Filter outlet untuk tab pengajuan (Refund / Delete / Hapus Pelunasan). value = id outlet ("" = semua). */
+export function OutletFilterSelect({ outlets = [], value, onChange, className }) {
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={cn("rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs outline-none focus:border-[#5f1340]", className)}
+    >
+      <option value="">Semua Outlet</option>
+      {outlets.map((o) => (
+        <option key={o.id} value={o.id}>{o.full_name || o.name}</option>
+      ))}
+    </select>
+  );
+}
+
+/** Cocokkan baris pengajuan dengan filter outlet (outletId dari backend). */
+export function matchOutlet(row, outletId) {
+  return !outletId || String(row.outletId ?? "") === String(outletId);
+}
+
 export function fmtIDR(v) {
   return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(Number(v) || 0);
 }

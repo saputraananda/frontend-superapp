@@ -26,6 +26,8 @@ import {
   deleteState,
   fmtDateTime,
   fmtIDR,
+  matchOutlet,
+  OutletFilterSelect,
   parseDeleteReason,
 } from "./deleteRequestShared";
 
@@ -105,7 +107,7 @@ function PaymentCell({ row }) {
   );
 }
 
-export default function RequestDeleteTransaction({ onChanged }) {
+export default function RequestDeleteTransaction({ outlets = [], onChanged }) {
   const navigate = useNavigate();
   const cutoff = useCutoffPeriod();
   const [allPeriods, setAllPeriods] = useState(true);
@@ -113,6 +115,7 @@ export default function RequestDeleteTransaction({ onChanged }) {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
+  const [outletId, setOutletId] = useState("");
   const [decision, setDecision] = useState(null);
   const [toast, setToast] = useState(null);
 
@@ -146,18 +149,21 @@ export default function RequestDeleteTransaction({ onChanged }) {
   }, [load]);
   useLiveRefresh(() => load(true));
 
+  // Filter outlet berlaku juga untuk angka ringkasan
+  const outletRows = useMemo(() => rows.filter((r) => matchOutlet(r, outletId)), [rows, outletId]);
+
   const counts = useMemo(() => {
-    const c = { all: rows.length, pending: 0, approved: 0, rejected: 0 };
-    rows.forEach((r) => {
+    const c = { all: outletRows.length, pending: 0, approved: 0, rejected: 0 };
+    outletRows.forEach((r) => {
       c[deleteState(r)] += 1;
     });
     return c;
-  }, [rows]);
+  }, [outletRows]);
 
   // Menunggu selalu di atas, lalu pengajuan terbaru
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return rows
+    return outletRows
       .map((r) => ({ ...r, _parsed: parseDeleteReason(r.deleteReason), _state: deleteState(r) }))
       .filter((r) => {
         if (filter !== "all" && r._state !== filter) return false;
@@ -171,7 +177,7 @@ export default function RequestDeleteTransaction({ onChanged }) {
         if (pa !== pb) return pa - pb;
         return new Date(b.deleteRequestedAt || 0) - new Date(a.deleteRequestedAt || 0);
       });
-  }, [rows, search, filter]);
+  }, [outletRows, search, filter]);
 
   const openDetail = (row) => navigate(`/my-waschen/transactions/${row.id}`, { state: { from: "/my-waschen/transactions?tab=delete" } });
 
@@ -231,7 +237,12 @@ export default function RequestDeleteTransaction({ onChanged }) {
               </button>
             </div>
           </div>
-          <CutoffPeriodFilter cutoff={cutoff} variant="compact" allowAll showAll={allPeriods} onShowAllChange={setAllPeriods} allLabel="Semua Periode" />
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <OutletFilterSelect outlets={outlets} value={outletId} onChange={setOutletId} className="w-full sm:w-56 sm:shrink-0" />
+            <div className="min-w-0 flex-1">
+              <CutoffPeriodFilter cutoff={cutoff} variant="compact" allowAll showAll={allPeriods} onShowAllChange={setAllPeriods} allLabel="Semua Periode" />
+            </div>
+          </div>
           <p className="text-[10px] text-slate-400">Periode berdasarkan tanggal pengajuan hapus. Klik baris untuk melihat rincian nota.</p>
         </div>
 

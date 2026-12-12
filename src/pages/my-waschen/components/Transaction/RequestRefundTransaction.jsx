@@ -11,6 +11,7 @@ import {
 import { api, apiUpload } from "../../../../lib/api";
 import useLiveRefresh from "../../hooks/useLiveRefresh";
 import { fmtEmployeeName } from "../../utils/hrisUtils";
+import { OutletFilterSelect, matchOutlet } from "./deleteRequestShared";
 
 function cn(...classes) {
   return classes.filter(Boolean).join(" ");
@@ -110,11 +111,12 @@ function ProofTile({ url, label, title }) {
 }
 
 /** Pengajuan refund dari POS (tr_transaction_refund, Phase 13): approve / tolak. */
-export default function RequestRefundTransaction({ onChanged }) {
+export default function RequestRefundTransaction({ outlets = [], onChanged }) {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("Pending");
+  const [outletId, setOutletId] = useState("");
   const [busyId, setBusyId] = useState(null);
   const [toast, setToast] = useState(null);
   const [rejectRow, setRejectRow] = useState(null);
@@ -148,11 +150,13 @@ export default function RequestRefundTransaction({ onChanged }) {
   }, [load]);
   useLiveRefresh(() => load(true));
 
-  const countBy = (status) => rows.filter((r) => r.status === status).length;
+  // Filter outlet berlaku juga untuk angka per status
+  const outletRows = useMemo(() => rows.filter((r) => matchOutlet(r, outletId)), [rows, outletId]);
+  const countBy = (status) => outletRows.filter((r) => r.status === status).length;
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
-    return rows.filter((r) => {
+    return outletRows.filter((r) => {
       const matchQ =
         !q ||
         String(r.orderNo || "").toLowerCase().includes(q) ||
@@ -160,7 +164,7 @@ export default function RequestRefundTransaction({ onChanged }) {
         String(r.reason || "").toLowerCase().includes(q);
       return matchQ && (filter === "Semua" || r.status === filter);
     });
-  }, [rows, search, filter]);
+  }, [outletRows, search, filter]);
 
   // Approver = karyawan yang sedang login (diambil backend dari session)
   const openApprove = (row) => {
@@ -238,6 +242,7 @@ export default function RequestRefundTransaction({ onChanged }) {
               className="w-full rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-xs outline-none focus:border-sky-500"
             />
           </div>
+          <OutletFilterSelect outlets={outlets} value={outletId} onChange={setOutletId} className="w-full py-2 sm:w-52 sm:shrink-0" />
           <div className="flex flex-wrap items-center gap-2">
             {["Pending", "Approved", "Rejected", "Semua"].map((f) => (
               <button
@@ -249,7 +254,7 @@ export default function RequestRefundTransaction({ onChanged }) {
                   filter === f ? "bg-sky-600 text-white border-sky-600" : "bg-white text-slate-600 border-slate-200"
                 )}
               >
-                {f === "Semua" ? "Semua" : STATUS_LABEL[f]} ({f === "Semua" ? rows.length : countBy(f)})
+                {f === "Semua" ? "Semua" : STATUS_LABEL[f]} ({f === "Semua" ? outletRows.length : countBy(f)})
               </button>
             ))}
             <button type="button" onClick={() => load()} className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50">

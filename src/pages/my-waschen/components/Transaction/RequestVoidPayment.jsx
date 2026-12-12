@@ -18,7 +18,7 @@ import { api } from "../../../../lib/api";
 import useLiveRefresh from "../../hooks/useLiveRefresh";
 import useCutoffPeriod from "../../hooks/useCutoffPeriod";
 import CutoffPeriodFilter from "../CutoffPeriodFilter";
-import { AttachmentButton, PayStatusBadge, cn, fmtDateTime, fmtIDR } from "./deleteRequestShared";
+import { AttachmentButton, OutletFilterSelect, PayStatusBadge, cn, fmtDateTime, fmtIDR, matchOutlet } from "./deleteRequestShared";
 
 const FILTERS = [
   { id: "all", label: "Semua" },
@@ -254,7 +254,7 @@ function ActionButtons({ row, onDecide, block = false }) {
   );
 }
 
-export default function RequestVoidPayment({ onChanged }) {
+export default function RequestVoidPayment({ outlets = [], onChanged }) {
   const navigate = useNavigate();
   const cutoff = useCutoffPeriod();
   const [allPeriods, setAllPeriods] = useState(true);
@@ -262,6 +262,7 @@ export default function RequestVoidPayment({ onChanged }) {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
+  const [outletId, setOutletId] = useState("");
   const [decision, setDecision] = useState(null);
   const [toast, setToast] = useState(null);
 
@@ -295,17 +296,20 @@ export default function RequestVoidPayment({ onChanged }) {
   }, [load]);
   useLiveRefresh(() => load(true));
 
+  // Filter outlet berlaku juga untuk angka ringkasan
+  const outletRows = useMemo(() => rows.filter((r) => matchOutlet(r, outletId)), [rows, outletId]);
+
   const counts = useMemo(() => {
-    const c = { all: rows.length, Pending: 0, Approved: 0, Rejected: 0 };
-    rows.forEach((r) => {
+    const c = { all: outletRows.length, Pending: 0, Approved: 0, Rejected: 0 };
+    outletRows.forEach((r) => {
       c[r.status] = (c[r.status] || 0) + 1;
     });
     return c;
-  }, [rows]);
+  }, [outletRows]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return rows
+    return outletRows
       .filter((r) => {
         if (filter !== "all" && r.status !== filter) return false;
         if (!q) return true;
@@ -317,7 +321,7 @@ export default function RequestVoidPayment({ onChanged }) {
         if (pa !== pb) return pa - pb;
         return new Date(b.requestedAt || 0) - new Date(a.requestedAt || 0);
       });
-  }, [rows, search, filter]);
+  }, [outletRows, search, filter]);
 
   const openDetail = (row) => navigate(`/my-waschen/transactions/${row.transactionId}`, { state: { from: "/my-waschen/transactions?tab=void" } });
 
@@ -374,7 +378,12 @@ export default function RequestVoidPayment({ onChanged }) {
               </button>
             </div>
           </div>
-          <CutoffPeriodFilter cutoff={cutoff} variant="compact" allowAll showAll={allPeriods} onShowAllChange={setAllPeriods} allLabel="Semua Periode" />
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <OutletFilterSelect outlets={outlets} value={outletId} onChange={setOutletId} className="w-full sm:w-56 sm:shrink-0" />
+            <div className="min-w-0 flex-1">
+              <CutoffPeriodFilter cutoff={cutoff} variant="compact" allowAll showAll={allPeriods} onShowAllChange={setAllPeriods} allLabel="Semua Periode" />
+            </div>
+          </div>
           <p className="text-[10px] text-slate-400">Periode berdasarkan tanggal pengajuan. Nota tidak dihapus — hanya pembayaran terakhirnya yang dibatalkan. Klik baris untuk melihat rincian nota.</p>
         </div>
 
@@ -405,9 +414,6 @@ export default function RequestVoidPayment({ onChanged }) {
                         <HiOutlineBuildingStorefront className="h-3 w-3 shrink-0" />
                         {r.branch || "—"}
                       </p>
-                      <div className="mt-1">
-                        <PayStatusBadge status={r.paymentStatus} />
-                      </div>
                     </div>
                     <div className="shrink-0 text-right">
                       <PaymentInfo row={r} />
@@ -431,7 +437,6 @@ export default function RequestVoidPayment({ onChanged }) {
                     <th className="px-4 py-3 font-semibold">Pelanggan & Outlet</th>
                     <th className="px-4 py-3 font-semibold">Pembayaran Dihapus</th>
                     <th className="px-4 py-3 font-semibold">Alasan & Lampiran</th>
-                    <th className="px-4 py-3 font-semibold">Status Bayar Nota</th>
                     <th className="px-4 py-3 font-semibold">Status Pengajuan</th>
                     <th className="px-4 py-3 text-center font-semibold">Aksi</th>
                   </tr>
@@ -462,12 +467,6 @@ export default function RequestVoidPayment({ onChanged }) {
                             {r.reason || "—"}
                           </p>
                         </div>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5">
-                        <PayStatusBadge status={r.paymentStatus} />
-                        <p className="mt-1 text-[10px] text-slate-500">
-                          {fmtIDR(r.paidAmount)} / {fmtIDR(r.grandTotal)}
-                        </p>
                       </td>
                       <td className="min-w-[9rem] max-w-[14rem] px-4 py-3.5">
                         <StatusBadge status={r.status} />

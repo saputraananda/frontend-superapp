@@ -134,13 +134,13 @@ export default function History() {
         />
       )}
       {tab === "refund" && (
-        <RequestRefundTransaction onChanged={loadMeta} />
+        <RequestRefundTransaction outlets={outlets} onChanged={loadMeta} />
       )}
       {tab === "delete" && (
-        <RequestDeleteTransaction onChanged={loadMeta} />
+        <RequestDeleteTransaction outlets={outlets} onChanged={loadMeta} />
       )}
       {tab === "void" && (
-        <RequestVoidPayment onChanged={loadMeta} />
+        <RequestVoidPayment outlets={outlets} onChanged={loadMeta} />
       )}
     </div>
   );
