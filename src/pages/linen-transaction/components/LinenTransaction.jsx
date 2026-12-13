@@ -132,8 +132,21 @@ function fmtLogDateTime(v) {
   return `${dayName}, ${day} ${month} ${year}, ${hours}:${minutes} WIB`;
 }
 
+// Teks riwayat TTD per unit dari LMS (TTD_UNIT / BATAL_TTD_UNIT)
+const roomSignAuditText = (log) => {
+  let v = log.new_values;
+  if (typeof v === "string") { try { v = JSON.parse(v); } catch { v = null; } }
+  if (!v) return "TTD per unit";
+  const where = `${v.room_name || "Ruangan"} (${v.stage_label || v.stage || ""})`;
+  if (log.action === "BATAL_TTD_UNIT") return `Membuka TTD ${where} untuk diedit (TTD dihapus, wajib TTD ulang)`;
+  if (v.signed === "perawat") return `TTD perawat ${where}: ${v.nurse_name || "-"} · menunggu TTD valet`;
+  if (v.signed === "valet") return `TTD valet ${where}: ${v.valet_name || "-"} (melengkapi TTD perawat ${v.nurse_name || "-"})`;
+  return `TTD ${where}: perawat ${v.nurse_name || "-"} · valet ${v.valet_name || "-"}`;
+};
+
 function normalizeAction(log) {
   let action = log.action;
+  if (action === "BATAL_TTD_UNIT") return "TTD_UNIT";
   if (action === "CREATE") return "PICKUP_KOTOR";
   if (action === "UPDATE") {
     const oldStatus = log.old_values?.header?.status;
@@ -156,6 +169,7 @@ function parseJSONMaybe(val) {
 }
 
 function getLogChanges(log, employeeMap) {
+  if (log.action === "TTD_UNIT" || log.action === "BATAL_TTD_UNIT") return [roomSignAuditText(log)];
   const changes = [];
   const detailsObj = parseJSONMaybe(log.details || log.change_summary || log.changes);
 
@@ -338,7 +352,8 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
       PICKUP_KOTOR: [],
       DELIVERY_BERSIH: [],
       KURANG_KIRIM: [],
-      ADMIN: []
+      ADMIN: [],
+      TTD_UNIT: []
     };
 
     const sortedLogs = [...auditLogs].sort((a, b) => a.id - b.id);
@@ -1713,6 +1728,24 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
                     </div>
                     {showAuditLogs && (
                       <div className="max-h-[350px] overflow-y-auto p-4 space-y-4 divide-y divide-slate-100 bg-white animate-fade-in">
+                        {/* Render Group: TTD per Unit (dari LMS) */}
+                        {categorizedLogs.TTD_UNIT.length > 0 && (
+                          <div className="space-y-2">
+                            <h4 className="text-[10px] font-bold text-teal-700 uppercase tracking-wider">TTD per Unit</h4>
+                            <div className="space-y-1.5 pl-1">
+                              {categorizedLogs.TTD_UNIT.map((item) => (
+                                <div key={item.id} className="text-[11px] flex flex-wrap items-center gap-1.5 leading-relaxed">
+                                  <span className="text-slate-400 font-medium">{item.dateStr}</span>
+                                  <span className="text-slate-300 font-bold">•</span>
+                                  <span className="text-slate-700 font-bold">{item.fullName}</span>
+                                  <span className="text-slate-300 font-bold">•</span>
+                                  <span className="text-slate-600 font-medium">{item.changeText}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
                         {/* Render Group 1: PICKUP_KOTOR */}
                         {categorizedLogs.PICKUP_KOTOR.length > 0 && (
                           <div className="space-y-2">
