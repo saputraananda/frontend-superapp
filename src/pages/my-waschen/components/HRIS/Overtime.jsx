@@ -164,6 +164,9 @@ export default function Overtime() {
       items,
       pcs: sumPcs(items),
       kg: sumKg(items),
+      // Item satuan = layanan bukan kiloan (pcs, set, m², pasang, dst.)
+      satuan: items.filter((w) => !w.is_kg).length,
+      satuanPcs: sumPcs(items.filter((w) => !w.is_kg)),
       overtime: items.filter((w) => w.work_time_flag === "overtime").length,
     };
   }, [detail, detailOutlet, detailStage]);
@@ -548,8 +551,13 @@ export default function Overtime() {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                     <div className="rounded-xl border bg-slate-50 p-2.5"><p className="text-[10px] text-slate-400 font-bold">Item</p><p className="text-lg font-bold text-slate-800">{detailView.items.length}</p></div>
+                    <div className="rounded-xl border bg-sky-50 p-2.5">
+                      <p className="text-[10px] text-sky-600 font-bold">Item Satuan</p>
+                      <p className="text-lg font-bold text-sky-800">{detailView.satuan}</p>
+                      <p className="text-[10px] text-sky-600">{detailView.satuanPcs} pcs · bukan kiloan</p>
+                    </div>
                     <div className="rounded-xl border bg-slate-50 p-2.5"><p className="text-[10px] text-slate-400 font-bold">PCS</p><p className="text-lg font-bold text-slate-800">{detailView.pcs}</p></div>
                     <div className="rounded-xl border bg-slate-50 p-2.5"><p className="text-[10px] text-slate-400 font-bold">KG</p><p className="text-lg font-bold text-slate-800">{detailView.kg}</p></div>
                     <div className="rounded-xl border bg-emerald-50 p-2.5"><p className="text-[10px] text-emerald-600 font-bold">Flag Lembur</p><p className="text-lg font-bold text-emerald-800">{detailView.overtime}</p></div>
