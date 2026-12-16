@@ -141,7 +141,7 @@ function DepositDetail({ s, onViewProof }) {
         <Row label="Ditutup oleh">{fmtEmployeeName(s.closedByName)} · {fmtDateTime(s.closedAt)}</Row>
         <Row label="Tunai disetor">{fmtIDR(d?.cashAmount ?? s.revenueTunai)}</Row>
         {d?.cashReported != null && d?.cashAmount != null && Math.round(d.cashReported) !== Math.round(d.cashAmount) && (
-          <Row label="Laporan kasir (tunai)"><span className="text-amber-700">{fmtIDR(d.cashReported)}</span></Row>
+          <Row label="Saat closing (tunai)"><span className="text-amber-700">{fmtIDR(d.cashReported)}</span></Row>
         )}
         <Row label="Cash seharusnya">{fmtIDR(s.expectedCash)}</Row>
         <Row label="Cash aktual saat close">{s.actualCash != null ? fmtIDR(s.actualCash) : "—"}</Row>
@@ -321,7 +321,7 @@ export default function CashDeposit() {
           { header: "Ditutup Oleh", value: (s) => fmtEmployeeName(s.closedByName) || "", width: 24 },
           { header: "Revenue Total", key: "revenueTotal", type: "money", width: 15 },
           { header: "Tunai Disetor", key: "cash", value: cashOf, type: "money", width: 15 },
-          { header: "Laporan Kasir (Tunai)", value: (s) => s.deposit?.cashReported ?? null, type: "money", width: 17 },
+          { header: "Tunai Saat Closing", value: (s) => s.deposit?.cashReported ?? null, type: "money", width: 17 },
           { header: "Status Setoran", value: depositLabel, width: 28 },
           { header: "Diupload Oleh", value: (s) => fmtEmployeeName(s.deposit?.uploadedByName) || "", width: 22 },
           { header: "Tgl Upload", value: (s) => s.deposit?.uploadedAt || null, type: "datetime", width: 18 },
