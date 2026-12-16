@@ -91,7 +91,9 @@ export default function PaymentMethod() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState(null);
-  const [backdate, setBackdate] = useState({ enabled: false, updated_by: null, updated_at: null, logs: [], loading: true, saving: false });
+  const [backdate, setBackdate] = useState({ enabled: false, outletIds: null, outlets: [], updated_by: null, updated_at: null, logs: [], loading: true, saving: false });
+  // Draft pilihan outlet: null = semua outlet, array = outlet tertentu (disimpan lewat tombol Simpan)
+  const [outletDraft, setOutletDraft] = useState(null);
   const [showBackdateLog, setShowBackdateLog] = useState(false);
 
   const showToast = (message, type = "success") => {
@@ -105,6 +107,8 @@ export default function PaymentMethod() {
       setBackdate((p) => ({
         ...p,
         enabled: Number(res.data?.allow_backdate_payment) === 1,
+        outletIds: Array.isArray(res.data?.outlet_ids) ? res.data.outlet_ids : null,
+        outlets: res.data?.outlets || [],
         updated_by: res.data?.updated_by || null,
         updated_at: res.data?.updated_at || null,
         logs: res.data?.logs || [],
@@ -113,6 +117,40 @@ export default function PaymentMethod() {
     } catch (err) {
       setBackdate((p) => ({ ...p, loading: false }));
       showToast(err.message, "error");
+    }
+  };
+
+  useEffect(() => { setOutletDraft(backdate.outletIds); }, [backdate.outletIds]);
+
+  const outletName = (id) => backdate.outlets.find((o) => Number(o.id) === Number(id))?.name || `Outlet #${id}`;
+  const outletScopeLabel = (ids) => (Array.isArray(ids) ? ids.map(outletName).join(", ") : "Semua outlet");
+  const outletDirty = JSON.stringify(outletDraft) !== JSON.stringify(backdate.outletIds);
+
+  const toggleOutlet = (id) => {
+    setOutletDraft((cur) => {
+      const list = Array.isArray(cur) ? cur : [];
+      const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+      return next.sort((a, b) => a - b);
+    });
+  };
+
+  const saveOutlets = async () => {
+    if (Array.isArray(outletDraft) && !outletDraft.length) {
+      showToast("Pilih minimal satu outlet, atau pilih Semua Outlet", "error");
+      return;
+    }
+    setBackdate((p) => ({ ...p, saving: true }));
+    try {
+      const res = await api("/waschen/payment-methods/settings", {
+        method: "PUT",
+        body: JSON.stringify({ allow_backdate_payment: backdate.enabled ? 1 : 0, outlet_ids: outletDraft }),
+      });
+      showToast(res.message || "Outlet bayar backdate disimpan");
+      await loadSettings();
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      setBackdate((p) => ({ ...p, saving: false }));
     }
   };
 
@@ -279,7 +317,8 @@ export default function PaymentMethod() {
             <p className="mt-1 text-xs leading-5 text-slate-500">
               Bila aktif, kasir di My Waschen POS bisa memilih <b>tanggal bayar</b> di semua modal pelunasan
               (Update Pembayaran & Gabung Bayar Nota). Tanggal tidak boleh di masa depan atau sebelum tanggal nota.
-              Revenue tercatat di tanggal bayar yang dipilih; uangnya tetap masuk laporan shift yang sedang buka.
+              Revenue dan setoran tunai tercatat di tanggal bayar yang dipilih. Bisa dibatasi hanya untuk outlet
+              tertentu (dilihat dari outlet pemilik nota).
             </p>
             {backdate.updated_at && (
               <p className="mt-1 text-[11px] text-slate-400">
@@ -305,6 +344,77 @@ export default function PaymentMethod() {
         </button>
       </div>
 
+      {/* Outlet yang boleh bayar backdate (hanya saat aktif) */}
+      {backdate.enabled && !backdate.loading && (
+        <div className="-mt-3 rounded-2xl border border-amber-200 bg-white p-4 shadow-sm">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-xs font-bold text-slate-700">Outlet yang boleh bayar backdate</p>
+              <p className="mt-0.5 text-[11px] text-slate-400">Outlet yang tidak dipilih hanya bisa bayar dengan tanggal hari ini.</p>
+            </div>
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setOutletDraft(null)}
+                className={cn("rounded-lg px-3 py-1.5 transition", outletDraft === null ? "bg-white text-amber-800 shadow-sm" : "text-slate-500 hover:text-slate-700")}
+              >
+                Semua Outlet
+              </button>
+              <button
+                type="button"
+                onClick={() => setOutletDraft((cur) => (Array.isArray(cur) ? cur : []))}
+                className={cn("rounded-lg px-3 py-1.5 transition", Array.isArray(outletDraft) ? "bg-white text-amber-800 shadow-sm" : "text-slate-500 hover:text-slate-700")}
+              >
+                Outlet Tertentu
+              </button>
+            </div>
+          </div>
+          {Array.isArray(outletDraft) && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {backdate.outlets.map((o) => {
+                const id = Number(o.id);
+                const on = outletDraft.includes(id);
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => toggleOutlet(id)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition",
+                      on ? "border-amber-400 bg-amber-50 text-amber-800" : "border-slate-200 bg-white text-slate-500 hover:border-slate-300",
+                    )}
+                  >
+                    <span className={cn("flex h-4 w-4 items-center justify-center rounded border text-[10px]", on ? "border-amber-500 bg-amber-500 text-white" : "border-slate-300")}>
+                      {on ? "✓" : ""}
+                    </span>
+                    {o.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {outletDirty && (
+            <div className="mt-3 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setOutletDraft(backdate.outletIds)}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={backdate.saving}
+                onClick={saveOutlets}
+                className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-amber-600 disabled:opacity-60"
+              >
+                {backdate.saving ? "Menyimpan..." : "Simpan"}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Log aktif / nonaktif Bayar Backdate */}
       <div className="-mt-3 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
         <button
@@ -329,6 +439,7 @@ export default function PaymentMethod() {
                   <tr>
                     <th className="px-4 py-2.5 font-semibold">Waktu</th>
                     <th className="px-4 py-2.5 font-semibold">Aksi</th>
+                    <th className="px-4 py-2.5 font-semibold">Outlet</th>
                     <th className="px-4 py-2.5 font-semibold">Oleh</th>
                   </tr>
                 </thead>
@@ -348,6 +459,7 @@ export default function PaymentMethod() {
                             {on ? "Diaktifkan" : "Dinonaktifkan"}
                           </span>
                         </td>
+                        <td className="px-4 py-2.5 text-slate-600">{on ? outletScopeLabel(l.outlet_ids) : "—"}</td>
                         <td className="px-4 py-2.5 font-semibold text-slate-700">{l.changed_by || "—"}</td>
                       </tr>
                     );
