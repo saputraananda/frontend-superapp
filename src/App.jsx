@@ -57,6 +57,7 @@ import EkaGFPIK from "./pages/master-rs-ikm/components/MasterLinen/EkaGFPIK";
 import EkaFPluit from "./pages/master-rs-ikm/components/MasterLinen/EkaFPluit";
 import ColumbiaBSD from "./pages/master-rs-ikm/components/MasterLinen/ColumbiaBSD";
 import RSAtmaJayaJKT from "./pages/master-rs-ikm/components/MasterLinen/RSAtmaJayaJKT";
+import AltiusBKS from "./pages/master-rs-ikm/components/MasterLinen/AltiusBKS";
 import StockOpnamePage from "./pages/master-rs-ikm/components/MasterLinen/StockOpnamePage";
 import DataLinenPage from "./pages/master-rs-ikm/components/Dashboard/DataLinen";
 import KomplainRsPage from "./pages/master-rs-ikm/components/Dashboard/KomplainRs";
@@ -470,6 +471,8 @@ export default function App() {
           <Route path="/columbia-bsd-stock-opname" element={<StockOpnamePage key="columbia-bsd-opname" hospitalId={15} hospitalName="RS Columbia BSD (Bumi Serpong Damai)" />} />
           <Route path="/atma-jaya-jkt-linen" element={<RSAtmaJayaJKT />} />
           <Route path="/atma-jaya-jkt-stock-opname" element={<StockOpnamePage key="atma-jaya-jkt-opname" hospitalId={16} hospitalName="Atma Jaya Hospital" />} />
+          <Route path="/altius-bks-linen" element={<AltiusBKS />} />
+          <Route path="/altius-bks-stock-opname" element={<StockOpnamePage key="altius-bks-opname" hospitalId={17} hospitalName="Altius Hospitals Harapan Indah" />} />
           <Route path="/master-data-ikm/size" element={<MasterSize />} />
           <Route path="/master-data-ikm/color" element={<MasterColor />} />
           <Route path="/master-data-ikm/material" element={<MasterMaterial />} />
