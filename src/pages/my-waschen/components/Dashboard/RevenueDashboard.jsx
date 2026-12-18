@@ -3,6 +3,7 @@ import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip,
 import {
   HiOutlineArrowPath,
   HiOutlineBanknotes,
+  HiOutlineCheck,
   HiOutlineDevicePhoneMobile,
   HiOutlineExclamationTriangle,
   HiOutlineFlag,
@@ -30,6 +31,8 @@ export default function RevenueDashboard() {
     [outlets],
   );
   const [data, setData] = useState(null);
+  // Default: revenue ikut uang masuk top up Membership / Deposit (bukan KOL / Kompensasi)
+  const [withDeposit, setWithDeposit] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -47,6 +50,7 @@ export default function RevenueDashboard() {
       if (outletIds.length) qs.set("outletId", outletIds.join(","));
       if (dateFrom) qs.set("dateFrom", dateFrom);
       if (dateTo) qs.set("dateTo", dateTo);
+      qs.set("withDeposit", withDeposit ? "1" : "0");
       const res = await api(`/waschen/dashboard/revenue?${qs}`);
       setData(res.data || null);
     } catch (err) {
@@ -57,7 +61,7 @@ export default function RevenueDashboard() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [outletIds, dateFrom, dateTo]);
+  }, [outletIds, dateFrom, dateTo, withDeposit]);
 
   useEffect(() => {
     load();
@@ -97,8 +101,31 @@ export default function RevenueDashboard() {
       </PageHero>
 
       <section className="min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4 lg:p-5">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-3">
           <MultiSelect options={outletOptions} value={outletIds} onChange={setOutletIds} allLabel="Semua Outlet" unitLabel="outlet" />
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={withDeposit}
+            onClick={() => setWithDeposit((v) => !v)}
+            title="Tambahkan uang masuk top up Membership & Deposit pada periode ini (KOL, Kompensasi, Partnership tidak dihitung). Pembayaran nota Potong Saldo Member/Deposit tidak dihitung agar tidak dobel."
+            className={cn(
+              "inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold shadow-sm transition-colors sm:w-auto",
+              withDeposit
+                ? "border-[#5f1340] bg-[#5f1340]/[0.06] text-[#5f1340]"
+                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50",
+            )}
+          >
+            <span
+              className={cn(
+                "flex h-4 w-4 items-center justify-center rounded border",
+                withDeposit ? "border-[#5f1340] bg-[#5f1340] text-white" : "border-slate-300 bg-white",
+              )}
+            >
+              {withDeposit && <HiOutlineCheck className="h-3 w-3 stroke-[3]" />}
+            </span>
+            Dengan Deposit
+          </button>
           <button
             type="button"
             onClick={() => load()}
@@ -137,6 +164,11 @@ export default function RevenueDashboard() {
               sub={
                 <span className="whitespace-normal">
                   {fmtNum(s.nota_count)} nota
+                  {withDeposit && Number(s.topup) > 0 && (
+                    <span className="font-semibold text-emerald-700" title={`Nota ${fmtIDR(s.revenue_nota)} (tanpa pembayaran Potong Saldo Member/Deposit) + top up Membership/Deposit ${fmtIDR(s.topup)}`}>
+                      {" "}· Top up {fmtIDR(s.topup)} ({fmtNum(s.topup_count)}x)
+                    </span>
+                  )}
                   {Number(s.cleanox_cut) > 0 && (
                     <span
                       className="font-semibold text-violet-700"
@@ -360,6 +392,7 @@ function TrendTooltip({ active, payload, label, hasTarget }) {
           <Row color="#5f1340" name="Revenue" value={fmtIDR(d.revenue)} bold />
           <Row name="Tunai" value={fmtIDR(d.tunai)} />
           <Row name="Non Tunai" value={fmtIDR(d.nonTunai)} />
+          {Number(d.topup) > 0 && <Row name="Termasuk top up" value={fmtIDR(d.topup)} />}
           <Row color="#0ea5e9" name="Nota" value={`${fmtNum(d.nota)} nota`} bold />
         </>
       )}
