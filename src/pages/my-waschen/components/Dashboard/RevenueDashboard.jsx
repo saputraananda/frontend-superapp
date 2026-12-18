@@ -71,11 +71,22 @@ export default function RevenueDashboard() {
   const s = data?.summary || {};
   const meta = data?.meta || {};
   // Grafik: Revenue & Nota; Tunai / Non Tunai / target hanya di tooltip
-  const trend = useMemo(() => (data?.trend || []).map((d) => ({
-    ...d,
-    nota: d.revenue === null ? null : Number(d.nota_count) || 0,
-    nonTunai: d.revenue === null ? null : (Number(d.revenue) || 0) - (Number(d.tunai) || 0),
-  })), [data]);
+  const trend = useMemo(() => {
+    let running = 0;
+    let runningTarget = 0;
+    return (data?.trend || []).map((d) => {
+      runningTarget += Number(d.target) || 0;
+      if (d.revenue !== null) running += Number(d.revenue) || 0;
+      return {
+        ...d,
+        nota: d.revenue === null ? null : Number(d.nota_count) || 0,
+        nonTunai: d.revenue === null ? null : (Number(d.revenue) || 0) - (Number(d.tunai) || 0),
+        // Revenue berjalan = akumulasi sejak awal periode s.d. hari itu
+        running: d.revenue === null ? null : running,
+        runningTarget,
+      };
+    });
+  }, [data]);
   const hasTarget = Number(s.target_period) > 0;
   const outletRows = useMemo(
     () => [...(data?.outlets || [])].sort((a, b) => Number(b.has_target) - Number(a.has_target) || b.revenue - a.revenue),
@@ -95,7 +106,7 @@ export default function RevenueDashboard() {
         <div>
           <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl lg:text-3xl">Dashboard Revenue</h1>
           <p className="mt-2 text-sm leading-6 text-white/75 sm:text-base">
-            Uang masuk dari pembayaran nota (DP, lunas, pelunasan) pada tanggal bayar
+            Uang masuk dari pembayaran nota (DP, lunas, pelunasan) pada tanggal bayar, setelah dipotong bagian Cleanox 70%
           </p>
         </div>
       </PageHero>
@@ -172,9 +183,9 @@ export default function RevenueDashboard() {
                   {Number(s.cleanox_cut) > 0 && (
                     <span
                       className="font-semibold text-violet-700"
-                      title={`${fmtNum(s.cleanox_nota_count)} nota Cleanox — 70% bagian Cleanox. Total Sales Portal = Revenue − potongan ini (${fmtIDR(s.revenue - s.cleanox_cut)})`}
+                      title={`${fmtNum(s.cleanox_nota_count)} nota Cleanox — bagian Cleanox 70% sudah dikurangkan dari Revenue (sama dengan Total Sales Portal)`}
                     >
-                      {" "}· Potongan Cleanox 70%: {fmtIDR(s.cleanox_cut)}
+                      {" "}· Sudah dipotong Cleanox 70%: {fmtIDR(s.cleanox_cut)}
                     </span>
                   )}
                 </span>
@@ -395,6 +406,14 @@ function TrendTooltip({ active, payload, label, hasTarget }) {
           {Number(d.topup) > 0 && <Row name="Termasuk top up" value={fmtIDR(d.topup)} />}
           <Row color="#0ea5e9" name="Nota" value={`${fmtNum(d.nota)} nota`} bold />
         </>
+      )}
+      {!future && (
+        <div className="mt-1 space-y-1 border-t border-slate-100 pt-1">
+          <Row name="Revenue berjalan" value={fmtIDR(d.running)} bold />
+          {hasTarget && d.runningTarget > 0 && (
+            <Row name="Capaian berjalan" value={`${pct((d.running / d.runningTarget) * 100)} dari ${fmtIDR(d.runningTarget)}`} />
+          )}
+        </div>
       )}
       {hasTarget && (
         <p className="mt-1 border-t border-slate-100 pt-1 text-[11px] text-slate-500">

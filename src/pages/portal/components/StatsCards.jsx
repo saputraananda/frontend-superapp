@@ -12,6 +12,7 @@ export default function StatsCards({ companyId }) {
         percentage: 0,
         sales_growth: 0,
         topup_sales: 0,
+        cleanox_cut: 0,
     });
 
     const [customerData, setCustomerData] = useState({
@@ -89,6 +90,7 @@ export default function StatsCards({ companyId }) {
                         percentage: res.data.percentage || 0,
                         sales_growth: res.data.sales_growth || 0,
                         topup_sales: res.data.topup_sales || 0,
+                        cleanox_cut: res.data.cleanox_cut || 0,
                     });
                 }
             } catch (error) {
@@ -291,11 +293,6 @@ export default function StatsCards({ companyId }) {
                                 <p className="text-[10px] text-slate-500">
                                     Target {thisTime}: <span className="font-semibold text-slate-700">Rp {targetMoney.num}{targetMoney.unit && ` ${targetMoney.unit}`}</span>
                                 </p>
-                                {!isIkm && salesData.topup_sales > 0 && (
-                                    <p className="text-[10px] text-slate-500">
-                                        Termasuk top up Membership &amp; Deposit: <span className="font-semibold text-slate-700">Rp {salesData.topup_sales.toLocaleString("id-ID")}</span>
-                                    </p>
-                                )}
                             </div>
 
                             <div className="space-y-1.5">
