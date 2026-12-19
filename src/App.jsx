@@ -57,6 +57,7 @@ import EkaGFPIK from "./pages/master-rs-ikm/components/MasterLinen/EkaGFPIK";
 import EkaFPluit from "./pages/master-rs-ikm/components/MasterLinen/EkaFPluit";
 import ColumbiaBSD from "./pages/master-rs-ikm/components/MasterLinen/ColumbiaBSD";
 import RSAtmaJayaJKT from "./pages/master-rs-ikm/components/MasterLinen/RSAtmaJayaJKT";
+import AltiusBKS from "./pages/master-rs-ikm/components/MasterLinen/AltiusBKS";
 import StockOpnamePage from "./pages/master-rs-ikm/components/MasterLinen/StockOpnamePage";
 import DataLinenPage from "./pages/master-rs-ikm/components/Dashboard/DataLinen";
 import KomplainRsPage from "./pages/master-rs-ikm/components/Dashboard/KomplainRs";
@@ -95,6 +96,11 @@ import DashboardPengajuan from "./pages/pengajuan-alora/pages/DashboardPengajuan
 import PengajuanBarang from "./pages/pengajuan-alora/pages/PengajuanBarang";
 import FormPengajuan from "./pages/pengajuan-alora/pages/FormPengajuan";
 import MasterClassification from "./pages/pengajuan-alora/pages/MasterClassification";
+import PengajuanIKM from "./pages/pengajuan-ikm";
+import DashboardPengajuanIKM from "./pages/pengajuan-ikm/pages/DashboardPengajuanIKM";
+import LamanPengajuanIKM from "./pages/pengajuan-ikm/pages/LamanPengajuanIKM";
+import FormPengajuanIKM from "./pages/pengajuan-ikm/pages/FormPengajuanIKM";
+import MasterKlasifikasiIKM from "./pages/pengajuan-ikm/pages/MasterKlasifikasiIKM";
 import DocumentAlora from "./pages/document-alora";
 import DashboardDocument from "./pages/document-alora/components/DashboardDocument";
 import MasterDocument from "./pages/document-alora/components/MasterDocument";
@@ -473,6 +479,8 @@ export default function App() {
           <Route path="/columbia-bsd-stock-opname" element={<StockOpnamePage key="columbia-bsd-opname" hospitalId={15} hospitalName="RS Columbia BSD (Bumi Serpong Damai)" />} />
           <Route path="/atma-jaya-jkt-linen" element={<RSAtmaJayaJKT />} />
           <Route path="/atma-jaya-jkt-stock-opname" element={<StockOpnamePage key="atma-jaya-jkt-opname" hospitalId={16} hospitalName="Atma Jaya Hospital" />} />
+          <Route path="/altius-bks-linen" element={<AltiusBKS />} />
+          <Route path="/altius-bks-stock-opname" element={<StockOpnamePage key="altius-bks-opname" hospitalId={17} hospitalName="Altius Hospitals Harapan Indah" />} />
           <Route path="/master-data-ikm/size" element={<MasterSize />} />
           <Route path="/master-data-ikm/color" element={<MasterColor />} />
           <Route path="/master-data-ikm/material" element={<MasterMaterial />} />
@@ -614,6 +622,20 @@ export default function App() {
           <Route path="/pengajuan-alora/list" element={<PengajuanBarang />} />
           <Route path="/pengajuan-alora/form" element={<FormPengajuan />} />
           <Route path="/pengajuan-alora/master-klasifikasi" element={<MasterClassification />} />
+        </Route>
+
+        {/* ── Pengajuan IKM (tema biru tua) ── */}
+        <Route
+          element={
+            <ProtectedRoute user={user} allowedRoles={appRoles["/pengajuan-ikm"]}>
+              <PengajuanIKM />
+            </ProtectedRoute>
+          }
+        >
+          <Route path="/pengajuan-ikm" element={<DashboardPengajuanIKM />} />
+          <Route path="/pengajuan-ikm/list" element={<LamanPengajuanIKM />} />
+          <Route path="/pengajuan-ikm/form" element={<FormPengajuanIKM />} />
+          <Route path="/pengajuan-ikm/master-klasifikasi" element={<MasterKlasifikasiIKM />} />
         </Route>
 
         {/* ── Document Alora ── */}

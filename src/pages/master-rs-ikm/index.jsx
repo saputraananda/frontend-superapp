@@ -168,6 +168,14 @@ const MENU_SECTIONS = [
 					{ to: "/atma-jaya-jkt-stock-opname", label: "Stock Opname", description: "Stock opname RS Atma Jaya JKT" },
 				],
 			},
+			{
+				label: "Altius Harapan Indah",
+				icon: HiOutlineSquares2X2,
+				subItems: [
+					{ to: "/altius-bks-linen", label: "Master Data Linen", description: "Master linen Altius Hospitals Harapan Indah" },
+					{ to: "/altius-bks-stock-opname", label: "Stock Opname", description: "Stock opname Altius Hospitals Harapan Indah" },
+				],
+			},
 		],
 	},
 	{

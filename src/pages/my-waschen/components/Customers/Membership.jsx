@@ -19,7 +19,7 @@ import useLiveRefresh from "../../hooks/useLiveRefresh";
 import PageHero from "../PageHero";
 import CutoffPeriodFilter from "../CutoffPeriodFilter";
 import useCutoffPeriod from "../../hooks/useCutoffPeriod";
-import { fmtDateShort, FILTER_SECTION, TABLE_SECTION } from "../../utils/hrisUtils";
+import { fmtDateShort, fmtDateTime, FILTER_SECTION, TABLE_SECTION } from "../../utils/hrisUtils";
 import { ProofLink } from "../Transaction/proofLink";
 import AddMemberModal from "./AddMemberModal";
 
@@ -36,7 +36,26 @@ function formatRupiah(val) {
 const TIER_COLORS = {
   GOLD: "bg-amber-50 text-amber-800 border-amber-200",
   DIAMOND: "bg-sky-50 text-sky-800 border-sky-200",
+  DEPOSIT: "bg-emerald-50 text-emerald-800 border-emerald-200",
 };
+
+/** "Transfer Bank (BCA 7402… a/n …)" → "Transfer BCA"; teks lengkap tetap di tooltip. */
+function shortMethod(m) {
+  const s = String(m || "").trim();
+  if (!s) return "-";
+  const bank = /\(\s*([A-Za-z]+)\s+\d/.exec(s);
+  if (/^transfer/i.test(s)) return bank ? `Transfer ${bank[1].toUpperCase()}` : "Transfer";
+  return s.replace(/\s*-\s*Debit Card/i, " Debit").replace(/\s*\(.*\)\s*$/, "");
+}
+
+function fmtTopupDate(v) {
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return { date: String(v || "-"), time: "" };
+  return {
+    date: d.toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" }),
+    time: d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
+  };
+}
 
 function TierBadge({ tier }) {
   if (!tier) return <span className="text-slate-300">—</span>;
@@ -156,10 +175,28 @@ function InfoRow({ label, children }) {
   );
 }
 
+/** Kunci scroll halaman di belakang modal (backdrop diam) selama modal terbuka. */
+function useLockBodyScroll() {
+  useEffect(() => {
+    const { body, documentElement: html } = document;
+    const prev = { body: body.style.overflow, html: html.style.overflow, pad: body.style.paddingRight };
+    const gap = window.innerWidth - html.clientWidth;
+    body.style.overflow = "hidden";
+    html.style.overflow = "hidden";
+    if (gap > 0) body.style.paddingRight = `${gap}px`;
+    return () => {
+      body.style.overflow = prev.body;
+      html.style.overflow = prev.html;
+      body.style.paddingRight = prev.pad;
+    };
+  }, []);
+}
+
 function MembershipDetail({ row, onClose }) {
   const [history, setHistory] = useState(null);
   const left = daysLeftLabel(row);
   const expired = Number(row.expired) === 1;
+  useLockBodyScroll();
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", onKey);
@@ -167,7 +204,7 @@ function MembershipDetail({ row, onClose }) {
   }, [onClose]);
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-black/40 p-4 backdrop-blur-sm" onClick={onClose}>
       <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="relative shrink-0 overflow-hidden bg-gradient-to-r from-[#5f1340] to-[#7c1d54] px-6 py-5 text-white">
           <div className="flex items-start justify-between gap-3">
@@ -231,6 +268,99 @@ function MembershipDetail({ row, onClose }) {
   );
 }
 
+function TopupListModal({ data, periodLabel, onClose }) {
+  const rows = data?.rows || [];
+  const meta = data?.meta || {};
+  useLockBodyScroll();
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-black/40 p-4 backdrop-blur-sm" onClick={onClose}>
+      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="shrink-0 bg-gradient-to-r from-[#5f1340] to-[#7c1d54] px-6 py-5 text-white">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="text-lg font-bold">Top Up {periodLabel}</h3>
+              <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                <span className="rounded-lg bg-white/10 px-2 py-1">{meta.customers || 0} customer</span>
+                <span className="rounded-lg bg-white/10 px-2 py-1">{meta.count || 0} top up</span>
+                <span className="rounded-lg bg-white/10 px-2 py-1">Membership {formatRupiah(meta.member?.total)}</span>
+                <span className="rounded-lg bg-white/10 px-2 py-1">Deposit {formatRupiah(meta.deposit?.total)}</span>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-start gap-3">
+              <div className="text-right">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-white/70">Uang masuk</p>
+                <p className="text-xl font-bold">{formatRupiah(meta.total)}</p>
+              </div>
+              <button type="button" aria-label="Tutup" onClick={onClose} className="rounded-lg p-1.5 text-white/80 hover:bg-white/10">
+                <HiOutlineXMark className="h-5 w-5" />
+              </button>
+            </div>
+          </div>
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
+          {rows.length === 0 ? (
+            <p className="px-6 py-10 text-center text-sm text-slate-500">Tidak ada top up pada periode ini.</p>
+          ) : (
+            <table className="w-full min-w-[820px] text-left text-xs">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500 shadow-[0_1px_0_0_rgb(226_232_240)]">
+                <tr>
+                  <th className="w-10 px-4 py-2.5 text-center font-semibold">#</th>
+                  <th className="px-3 py-2.5 font-semibold">Tanggal</th>
+                  <th className="px-3 py-2.5 font-semibold">Customer</th>
+                  <th className="px-3 py-2.5 font-semibold">Outlet</th>
+                  <th className="px-3 py-2.5 text-center font-semibold">Jenis</th>
+                  <th className="px-3 py-2.5 font-semibold">Metode</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">Uang Masuk</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((r, i) => {
+                  const dt = fmtTopupDate(r.created_at);
+                  return (
+                    <tr key={r.id} className="align-middle hover:bg-slate-50/70">
+                      <td className="px-4 py-2.5 text-center tabular-nums text-slate-400">{i + 1}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5">
+                        <span className="font-medium text-slate-700">{dt.date}</span>
+                        <span className="ml-1.5 tabular-nums text-slate-400">{dt.time}</span>
+                      </td>
+                      <td className="max-w-[260px] px-3 py-2.5">
+                        <p className="truncate font-semibold text-slate-800" title={r.customer_name || ""}>{r.customer_name || "-"}</p>
+                        <p className="truncate text-[11px] tabular-nums text-slate-400">{[r.customer_code, r.phone].filter(Boolean).join(" · ")}</p>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">{r.outlet_name || "-"}</td>
+                      <td className="px-3 py-2.5 text-center">
+                        <TierBadge tier={r.wallet === "Deposit" ? "Deposit" : (r.package_tier || "Member")} />
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-slate-600" title={r.method || ""}>{shortMethod(r.method)}</td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                        <span className="font-bold tabular-nums text-slate-800">{formatRupiah(r.amount)}</span>
+                        {r.bonus > 0 && <p className="text-[10px] tabular-nums text-slate-400">bonus saldo {formatRupiah(r.bonus)}</p>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot className="sticky bottom-0 bg-slate-50 shadow-[0_-1px_0_0_rgb(226_232_240)]">
+                <tr>
+                  <td colSpan={6} className="px-4 py-2.5 text-xs font-semibold text-slate-600">Total {meta.count || 0} top up</td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-right text-sm font-bold tabular-nums text-[#5f1340]">{formatRupiah(meta.total)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 export default function Membership() {
   const cutoff = useCutoffPeriod();
   const [allPeriods, setAllPeriods] = useState(true);
@@ -252,6 +382,8 @@ export default function Membership() {
   const [selected, setSelected] = useState(null);
   // Tambah member dari SuperApp (sama seperti Aktivasi Member di POS)
   const [addOpen, setAddOpen] = useState(false);
+  const [topups, setTopups] = useState(null);
+  const [topupOpen, setTopupOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const showToast = (type, message) => {
     setToast({ type, message });
@@ -303,8 +435,25 @@ export default function Membership() {
     }
   }, [page, pageSize, search, outletId, packageId, status, sortBy, sortDir, allPeriods, cutoff.dateFrom, cutoff.dateTo]);
 
+  // Top up pada periode terpilih (tanggal top up, outlet tempat top up) — terpisah dari filter tanggal mulai member
+  const topupReqRef = useRef(0);
+  const loadTopups = useCallback(async () => {
+    const reqId = ++topupReqRef.current;
+    try {
+      const qs = new URLSearchParams();
+      if (!allPeriods && cutoff.dateFrom) qs.set("dateFrom", cutoff.dateFrom);
+      if (!allPeriods && cutoff.dateTo) qs.set("dateTo", cutoff.dateTo);
+      if (outletId) qs.set("outletId", outletId);
+      const res = await api(`/waschen/memberships/topups?${qs}`);
+      if (reqId === topupReqRef.current) setTopups({ rows: res.data || [], meta: res.meta || {} });
+    } catch {
+      if (reqId === topupReqRef.current) setTopups(null);
+    }
+  }, [allPeriods, cutoff.dateFrom, cutoff.dateTo, outletId]);
+
   useEffect(() => { load(); }, [load]);
-  useLiveRefresh(() => load(true));
+  useEffect(() => { loadTopups(); }, [loadTopups]);
+  useLiveRefresh(() => { load(true); loadTopups(); });
 
   const handleSort = (col) => {
     if (sortBy === col) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
@@ -320,8 +469,10 @@ export default function Membership() {
     { l: "Aktif", v: meta.active, c: "text-emerald-600" },
     { l: "Berakhir", v: meta.expired, c: "text-rose-600" },
     ...(meta.tiers || []).map((t) => ({ l: `Paket ${t.tier}`, v: t.count, c: "text-amber-700" })),
-    { l: "Total Top-up", v: formatRupiah(meta.topUpTotal), c: "text-slate-700", small: true },
   ];
+  const periodLabel = allPeriods
+    ? "Semua Periode"
+    : `${fmtDateShort(cutoff.dateFrom)} – ${fmtDateShort(cutoff.dateTo)}`;
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-[90rem] mx-auto">
@@ -341,6 +492,7 @@ export default function Membership() {
           </button>
         </div>
       </PageHero>
+      {topupOpen && <TopupListModal data={topups} periodLabel={periodLabel} onClose={() => setTopupOpen(false)} />}
       <AddMemberModal
         open={addOpen}
         onClose={() => setAddOpen(false)}
@@ -353,9 +505,37 @@ export default function Membership() {
         {statCards.map((s) => (
           <div key={s.l} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{s.l}</p>
-            <p className={cn("mt-0.5 font-bold", s.small ? "text-lg" : "text-2xl", s.c || "text-slate-800")}>{s.v ?? 0}</p>
+            <p className={cn("mt-0.5 text-2xl font-bold", s.c || "text-slate-800")}>{s.v ?? 0}</p>
           </div>
         ))}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <button
+          type="button"
+          onClick={() => setTopupOpen(true)}
+          className="group flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#5f1340]/30"
+        >
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Top Up {allPeriods ? "Semua Periode" : "Periode Ini"}
+            </p>
+            <p className="mt-0.5 text-2xl font-bold text-[#5f1340]">{formatRupiah(topups?.meta?.total)}</p>
+            <p className="mt-0.5 truncate text-xs text-slate-500">
+              {topups ? `${topups.meta.customers || 0} customer · ${topups.meta.count || 0} kali top up` : "Memuat…"}
+            </p>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#5f1340]/5 px-3 py-2 text-xs font-semibold text-[#5f1340] group-hover:bg-[#5f1340]/10">
+            Lihat daftar <HiOutlineChevronRight className="h-3.5 w-3.5" />
+          </span>
+        </button>
+        <div className="flex items-center rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Akumulasi Top Up Member</p>
+            <p className="mt-0.5 text-2xl font-bold text-slate-800">{formatRupiah(meta.topUpTotal)}</p>
+            <p className="mt-0.5 truncate text-xs text-slate-500">Seluruh riwayat top up member yang tampil</p>
+          </div>
+        </div>
       </div>
 
       <section className={FILTER_SECTION}>
