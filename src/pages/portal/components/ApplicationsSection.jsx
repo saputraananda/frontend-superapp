@@ -20,6 +20,12 @@ export default function ApplicationsSection({ apps, searchQuery, setSearchQuery 
           <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
         </svg>
       );
+    if (name.includes("pengajuan ikm"))
+      return (
+        <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="1.8">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M9 14.25l6-6m4.5-3.493V21.75l-3.75-1.5-3.75 1.5-3.75-1.5-3.75 1.5V4.757c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0c1.1.128 1.907 1.077 1.907 2.185zM9.75 9h.008v.008H9.75V9zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm4.125 4.5h.008v.008h-.008V13.5zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+        </svg>
+      );
     if (name.includes("pengajuan") || name.includes("request") || name.includes("reimburse") || name.includes("pengadaan"))
       return (
         <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
@@ -176,6 +182,7 @@ export default function ApplicationsSection({ apps, searchQuery, setSearchQuery 
     const name = appName.toLowerCase();
     if (name.includes("finance") || name.includes("keuangan")) return "bg-gradient-to-br from-emerald-600 to-teal-600";
     if (name.includes("project management 2.0") || name.includes("project-management-v2") || name.includes("pm 2.0")) return "bg-blue-950";
+    if (name.includes("pengajuan ikm")) return "bg-[#1D4F91]";
     if (name.includes("pengajuan") || name.includes("request") || name.includes("reimburse") || name.includes("pengadaan")) return "bg-emerald-600";
     if (name.includes("project")) return "bg-blue-600";
     if (name.includes("sales")) return "bg-indigo-500";

@@ -303,6 +303,12 @@ export default function FormPengajuan() {
     // Outlet hanya relevan bila Waschen Laundry (company_id 5) ikut dipilih
     const needsOutlet = useMemo(() => form.company_ids.includes("5"), [form.company_ids]);
 
+    // Kategori HANYA PT Intersolusi (IKM) → pengajuan baru mengikuti alur IKM (menu Pengajuan IKM).
+    // Kategori gabungan tetap alur Alora (IKM hanya bisa melihat).
+    const IKM_COMPANY_ID = "2";
+    const ikmOnly = !editId && form.company_ids.length === 1 && form.company_ids[0] === IKM_COMPANY_ID;
+    const goToIkmForm = () => navigate(`/pengajuan-ikm/form?from=alora${form.type === "reimburse" ? "&type=reimburse" : ""}`);
+
     const filePreviews = useMemo(() => {
         return files.map(f => {
             const ext = getExt(f.name);
@@ -351,6 +357,7 @@ export default function FormPengajuan() {
     // ── submit ──────────────────────────────────────────────────────────────
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (ikmOnly) return goToIkmForm();
         if (!form.nama_barang.trim()) return showToast("error", "Nama barang wajib diisi");
         if (!form.alasan_pembelian.trim()) return showToast("error", "Alasan pembelian wajib diisi");
         if (!form.company_ids.length) return showToast("error", "Kategori wajib dipilih");
@@ -573,6 +580,16 @@ export default function FormPengajuan() {
                     </div>
                 </div>
 
+                {ikmOnly ? (
+                    <div className="rounded-2xl border-2 border-dashed border-blue-200 bg-blue-50/50 p-5 space-y-3">
+                        <p className="text-xs font-bold text-blue-800 uppercase tracking-widest">Alur Pengajuan IKM</p>
+                        <p className="text-sm text-slate-600">
+                            Kategori yang dipilih hanya <b>PT Intersolusi Karya Mandiri (IKM)</b>, jadi pengajuan ini diproses dengan alur IKM:
+                            pilih SPV IKM (opsional) → GA IKM (wajib untuk pengajuan barang; reimburse langsung) → Finance IKM. Jika Anda berjabatan Supervisor, tahap SPV dilewati.
+                        </p>
+                        <p className="text-xs text-slate-400">Pengajuan dengan kategori gabungan (IKM + lainnya) tetap memakai alur Alora.</p>
+                    </div>
+                ) : (<>
                 {/* ── Jenis Pengajuan GA (hanya untuk GA) ──────────────────────────── */}
                 {isGAUser && form.type === "pengajuan" && (
                     <div className="bg-white rounded-2xl border border-violet-200/80 shadow-lg shadow-violet-200/40 p-5 space-y-4">
@@ -1003,6 +1020,8 @@ export default function FormPengajuan() {
                     </div>
                 )}
 
+                </>)}
+
                 {/* Action bar */}
                 <div className="flex justify-end gap-3 sticky bottom-0 bg-slate-100/80 -mx-6 px-6 py-3 backdrop-blur">
                     <button type="button" onClick={() => navigate(-1)}
@@ -1011,7 +1030,7 @@ export default function FormPengajuan() {
                     </button>
                     <button type="submit" disabled={saving}
                         className="rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 transition shadow-sm">
-                        {saving ? "Menyimpan..." : editId ? "Simpan Perubahan" : "Ajukan"}
+                        {saving ? "Menyimpan..." : editId ? "Simpan Perubahan" : ikmOnly ? "Lanjut ke Form IKM →" : "Ajukan"}
                     </button>
                 </div>
             </form>

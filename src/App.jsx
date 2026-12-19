@@ -96,6 +96,11 @@ import DashboardPengajuan from "./pages/pengajuan-alora/pages/DashboardPengajuan
 import PengajuanBarang from "./pages/pengajuan-alora/pages/PengajuanBarang";
 import FormPengajuan from "./pages/pengajuan-alora/pages/FormPengajuan";
 import MasterClassification from "./pages/pengajuan-alora/pages/MasterClassification";
+import PengajuanIKM from "./pages/pengajuan-ikm";
+import DashboardPengajuanIKM from "./pages/pengajuan-ikm/pages/DashboardPengajuanIKM";
+import LamanPengajuanIKM from "./pages/pengajuan-ikm/pages/LamanPengajuanIKM";
+import FormPengajuanIKM from "./pages/pengajuan-ikm/pages/FormPengajuanIKM";
+import MasterKlasifikasiIKM from "./pages/pengajuan-ikm/pages/MasterKlasifikasiIKM";
 import DocumentAlora from "./pages/document-alora";
 import DashboardDocument from "./pages/document-alora/components/DashboardDocument";
 import MasterDocument from "./pages/document-alora/components/MasterDocument";
@@ -614,6 +619,20 @@ export default function App() {
           <Route path="/pengajuan-alora/list" element={<PengajuanBarang />} />
           <Route path="/pengajuan-alora/form" element={<FormPengajuan />} />
           <Route path="/pengajuan-alora/master-klasifikasi" element={<MasterClassification />} />
+        </Route>
+
+        {/* ── Pengajuan IKM (tema biru tua) ── */}
+        <Route
+          element={
+            <ProtectedRoute user={user} allowedRoles={appRoles["/pengajuan-ikm"]}>
+              <PengajuanIKM />
+            </ProtectedRoute>
+          }
+        >
+          <Route path="/pengajuan-ikm" element={<DashboardPengajuanIKM />} />
+          <Route path="/pengajuan-ikm/list" element={<LamanPengajuanIKM />} />
+          <Route path="/pengajuan-ikm/form" element={<FormPengajuanIKM />} />
+          <Route path="/pengajuan-ikm/master-klasifikasi" element={<MasterKlasifikasiIKM />} />
         </Route>
 
         {/* ── Document Alora ── */}
