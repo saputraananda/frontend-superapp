@@ -32,6 +32,7 @@ export default function LamanPengajuanIKM() {
     const navigate = useNavigate();
     const [sp, setSp] = useSearchParams();
     const viewAll = !!meta?.me?.roles?.viewAll;
+    const deptScope = !!meta?.me?.roles?.deptScope;   // management Alora: pengajuan departemennya
     const mode = sp.get("tab") || "me";
     const setMode = (m) => setSp({ tab: m });
 
@@ -131,7 +132,7 @@ export default function LamanPengajuanIKM() {
 
             {/* ── Mode tabs ── */}
             <div className="flex items-center gap-2 flex-wrap">
-                {viewAll && tabBtn("all", HiOutlineGlobeAlt, "Semua")}
+                {(viewAll || deptScope) && tabBtn("all", HiOutlineGlobeAlt, deptScope ? "Departemen Saya" : "Semua")}
                 {tabBtn("me", HiOutlineUser, "Pengajuan Saya")}
                 {tabBtn("approval", HiOutlineInboxArrowDown, "Perlu Diproses", approvalCount)}
             </div>
