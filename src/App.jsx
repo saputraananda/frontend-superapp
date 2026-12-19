@@ -128,6 +128,8 @@ import PiutangCleanox from "./pages/cleanox-management/components/PiutangCleanox
 import CustomerAgingCleanox from "./pages/cleanox-management/components/CustomerAgingCleanox";
 import MasterAgingServices from "./pages/cleanox-management/components/MasterAgingServices";
 import CrossSellWaschenCleanox from "./pages/cleanox-management/components/CrossSellWaschenCleanox";
+import CrmDashboardCleanox from "./pages/cleanox-management/components/CrmDashboardCleanox";
+import MasterAdCodeCleanox from "./pages/cleanox-management/components/MasterAdCodeCleanox";
 import EmployeeCleanoxDetail from "./pages/cleanox-management/components/[id]";
 import MyWaschen from "./pages/my-waschen";
 import RevenueDashboard from "./pages/my-waschen/components/Dashboard/RevenueDashboard";
@@ -193,6 +195,7 @@ import OjtBatchForm from "./pages/training-system/pages/academy/OjtBatchForm";
 import OjtBatchDetail from "./pages/training-system/pages/academy/OjtBatchDetail";
 import OjtDetail from "./pages/training-system/pages/academy/OjtDetail";
 import OjtSubskills from "./pages/training-system/pages/academy/OjtSubskills";
+import LibraryList from "./pages/training-system/pages/academy/LibraryList";
 
 // Project Management V2 Imports
 import ProjectManagementV2 from "./pages/project-management-v2";
@@ -698,6 +701,8 @@ export default function App() {
           <Route path="/cleanox-management-system/aging-reminder" element={<CustomerAgingCleanox />} />
           <Route path="/cleanox-management-system/aging-services" element={<MasterAgingServices />} />
           <Route path="/cleanox-management-system/cross-sell" element={<CrossSellWaschenCleanox />} />
+          <Route path="/cleanox-management-system/crm" element={<CrmDashboardCleanox />} />
+          <Route path="/cleanox-management-system/ad-codes" element={<MasterAdCodeCleanox />} />
           <Route path="/cleanox-management-system/:id" element={<EmployeeCleanoxDetail />} />
         </Route>
 
@@ -796,6 +801,7 @@ export default function App() {
           <Route path="/training-management-system/academy/ojt/batch/:id/edit" element={<OjtBatchForm />} />
           <Route path="/training-management-system/academy/ojt/:id" element={<OjtDetail />} />
           <Route path="/training-management-system/academy/master-sikap" element={<MasterSikap />} />
+          <Route path="/training-management-system/academy/library" element={<LibraryList />} />
           <Route path="/training-management-system/academy/ojt-master" element={<OjtMaster mode="master" />} />
           <Route path="/training-management-system/academy/ojt-master/master/:masterId" element={<OjtTypeList mode="master" />} />
           <Route path="/training-management-system/academy/ojt-master/jenis/:id" element={<OjtSubskills />} />
