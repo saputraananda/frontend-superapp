@@ -3,6 +3,7 @@ import { HiOutlinePlus } from "react-icons/hi2";
 import CrmLeadFormModal from "./CrmLeadFormModal";
 import CrmPagination from "./CrmPagination";
 import { usePagination } from "./usePagination";
+import { PaymentProofViewerModal } from "../PaymentProofViewer";
 import { formatDateTime, formatRupiahShort } from "../../utils/crmLeads";
 
 const CHATBOT_HEADER = "bg-[#1b3459]";
@@ -25,6 +26,28 @@ const CANCEL_COLUMN = { label: "Alasan batal", crm: true, render: (person) => <C
 
 const chatsLabel = (person) => (person.chats > 1 ? `${person.chats} chat · ${person.codes.join(", ")}` : "1 chat");
 
+function LeadPhotoLinks({ primary }) {
+	const [viewer, setViewer] = useState(null);
+	if (!primary.photo_urls?.length) return primary.photo_status || "–";
+	return (
+		<>
+			<span className="flex gap-1.5">
+				{primary.photo_urls.map((url, index) => (
+					<button
+						key={url}
+						type="button"
+						onClick={() => setViewer({ url, label: `Foto ${index + 1}` })}
+						className="font-semibold text-sky-600 hover:underline"
+					>
+						Foto {index + 1}
+					</button>
+				))}
+			</span>
+			<PaymentProofViewerModal item={viewer} onClose={() => setViewer(null)} />
+		</>
+	);
+}
+
 // Kolom chatbot yang sama di tab MQL dan Closing.
 const MQL_BASE_COLUMNS = [
 	{ label: "Tanggal masuk", render: (person) => <DateCell value={person.entryAt} /> },
@@ -38,18 +61,7 @@ const MQL_BASE_COLUMNS = [
 	{ label: "Kapan", render: (person) => person.primary.timeline || "–" },
 	{
 		label: "Foto",
-		render: ({ primary }) =>
-			primary.photo_urls?.length ? (
-				<span className="flex gap-1.5">
-					{primary.photo_urls.map((url, index) => (
-						<a key={url} href={url} target="_blank" rel="noreferrer" className="font-semibold text-sky-600 hover:underline">
-							Foto {index + 1}
-						</a>
-					))}
-				</span>
-			) : (
-				primary.photo_status || "–"
-			),
+		render: ({ primary }) => <LeadPhotoLinks primary={primary} />,
 	},
 	{ label: "Catatan foto", render: (person) => <span className="block min-w-[160px] whitespace-normal">{person.primary.photo_notes || "–"}</span> },
 ];
