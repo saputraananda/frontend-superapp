@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { HiOutlineArrowLeft, HiOutlinePlus, HiOutlineTag } from "react-icons/hi2";
 import { api } from "../../../../lib/api";
 import { cardCls, cn, ghostBtnCls, inputCls, primaryBtnCls, useToast } from "./helpers";
+import IndicatorPanel from "./IndicatorPanel";
 import { PageShell, Spinner, StatusBadge } from "./ui";
 
 const BASE = "/training-management-system/academy";
 
-// Topik satu jenis training. Hapus hanya untuk topik tanpa soal dan indikator, selain itu nonaktifkan.
+// Topik satu jenis training beserta indikator Praktiknya. Hapus hanya untuk topik tanpa soal dan indikator, selain itu nonaktifkan.
 export default function TopicList() {
   const { trainingId } = useParams();
   const navigate = useNavigate();
@@ -18,6 +19,7 @@ export default function TopicList() {
   const [version, setVersion] = useState(0);
   const [name, setName] = useState("");
   const [editing, setEditing] = useState(null);
+  const [openId, setOpenId] = useState(null);
 
   useEffect(() => {
     Promise.all([api(`/academy/trainings/${trainingId}`), api(`/academy/topics?training_id=${trainingId}`)])
@@ -72,7 +74,7 @@ export default function TopicList() {
     <PageShell
       icon={HiOutlineTag}
       title={training ? `${training.master_name} · ${training.name}` : "Master Topik"}
-      subtitle="Topik jenis training ini. Soal dan penilaian mentor mengikuti topik"
+      subtitle="Topik jenis training ini. Soal dan indikator penilaian mentor mengikuti topik"
       action={backButton}
       toast={toast}
     >
@@ -117,7 +119,8 @@ export default function TopicList() {
                 </tr>
               ) : (
                 rows.map((row) => (
-                  <tr key={row.id} className="transition hover:bg-slate-50/50">
+                  <Fragment key={row.id}>
+                  <tr className="transition hover:bg-slate-50/50">
                     <td className="px-6 py-4">
                       {editing?.id === row.id ? (
                         <form onSubmit={saveName} className="flex gap-2">
@@ -146,13 +149,16 @@ export default function TopicList() {
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex justify-center gap-2">
+                        <button type="button" onClick={() => setOpenId(openId === row.id ? null : row.id)} className={ghostBtnCls}>
+                          {openId === row.id ? "Tutup indikator" : "Indikator"}
+                        </button>
                         <button type="button" onClick={() => setEditing({ id: row.id, name: row.name })} className={ghostBtnCls}>
                           Ubah nama
                         </button>
                         <button type="button" onClick={() => toggleActive(row)} className={ghostBtnCls}>
                           {row.is_active ? "Nonaktifkan" : "Aktifkan"}
                         </button>
-                        {row.question_count === 0 && row.indicator_count === 0 && (
+                        {row.question_count === 0 && row.indicators.length === 0 && (
                           <button type="button" onClick={() => remove(row)} className={cn(ghostBtnCls, "text-rose-600")}>
                             Hapus
                           </button>
@@ -160,6 +166,21 @@ export default function TopicList() {
                       </div>
                     </td>
                   </tr>
+                  {openId === row.id && (
+                    <tr>
+                      <td colSpan={5} className="p-0">
+                        <IndicatorPanel
+                          indicators={row.indicators}
+                          createPath={`/academy/topics/${row.id}/indicators`}
+                          itemPath={(id) => `/academy/topic-indicators/${id}`}
+                          send={send}
+                          withLevels
+                          levelsOptional
+                        />
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 ))
               )}
             </tbody>

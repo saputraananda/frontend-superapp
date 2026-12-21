@@ -180,7 +180,7 @@ export function computeOjt(st, rows) {
 
   const emps = E.slice()
     .sort((a, b) => (a.akhir === null) - (b.akhir === null) || (b.akhir ?? 0) - (a.akhir ?? 0) || (gain(b) ?? 0) - (gain(a) ?? 0))
-    .map((r, i) => ({ no: i + 1, n: r.full_name, cab: r.outlet_name ?? "-", tg: ojtRange(r.start_date, r.days), pos: r.role ?? "-", awal: f1(r.awal), akhir: f1(r.akhir), naik: gainView(gain(r)), col: gainColor(gain(r)) }));
+    .map((r, i) => ({ no: i + 1, n: r.full_name, jenis: r.criterion_name ?? "-", cab: r.outlet_name ?? "-", tg: ojtRange(r.start_date, r.days), pos: r.role ?? "-", awal: f1(r.awal), akhir: f1(r.akhir), naik: gainView(gain(r)), col: gainColor(gain(r)) }));
 
   const cabRows = uniquePairs(E.map((r) => ({ ...r, cab: r.outlet_name ?? "-" })), "cab", "cab").map(([cab]) => {
     const own = E.filter((r) => (r.outlet_name ?? "-") === cab);

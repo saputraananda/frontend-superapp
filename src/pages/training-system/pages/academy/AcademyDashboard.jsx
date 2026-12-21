@@ -26,7 +26,7 @@ const SUBTITLE = {
   feedback: "Feedback karyawan · apa yang perlu diperbaiki dari training",
 };
 
-// Semua tab dashboard memakai data nyata dari database (karyawan Waschen).
+// Semua tab dashboard memakai data nyata dari database (karyawan Waschen dan Cleanox).
 export default function AcademyDashboard() {
   const { toast, showToast } = useToast();
   const [tab, setTab] = useState("training");

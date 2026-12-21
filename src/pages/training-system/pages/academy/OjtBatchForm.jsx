@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { HiOutlineClipboardDocumentCheck } from "react-icons/hi2";
 import { api } from "../../../../lib/api";
-import { cardCls, fmtDate, ghostBtnCls, inputCls, primaryBtnCls, useToast } from "./helpers";
-import { PageShell, Spinner } from "./ui";
+import { fmtDate, ghostBtnCls, inputCls, primaryBtnCls, useToast, cardCls } from "./helpers";
+import { CheckList, PageShell, Spinner } from "./ui";
 
 const MIN_DAYS = 2;
 const MAX_DAYS = 60;
@@ -15,46 +15,6 @@ const endDate = (start, days) => {
   const [y, m, d] = start.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + Number(days) - 1)).toISOString().slice(0, 10);
 };
-
-function CheckList({ title, hint, items, selected, onToggle, disabled, search }) {
-  const [query, setQuery] = useState("");
-  const shown = search ? items.filter((i) => i.label.toLowerCase().includes(query.toLowerCase())) : items;
-  return (
-    <div className={cardCls}>
-      <h2 className="text-sm font-bold text-slate-800">
-        {title} <span className="font-normal text-slate-400">({selected.size} dipilih)</span>
-      </h2>
-      {hint && <p className="mb-3 text-xs text-slate-400">{hint}</p>}
-      {search && (
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Cari nama"
-          aria-label={`Cari ${title}`}
-          className={`${inputCls} mb-3`}
-        />
-      )}
-      <div className="max-h-64 space-y-1 overflow-y-auto">
-        {shown.length === 0 && <p className="py-4 text-center text-xs text-slate-400">Tidak ada pilihan</p>}
-        {shown.map((item) => (
-          <label key={item.id} className="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2 text-sm text-slate-700 hover:bg-slate-50">
-            <input
-              type="checkbox"
-              checked={selected.has(item.id)}
-              disabled={disabled}
-              onChange={() => onToggle(item.id)}
-              className="h-4 w-4 accent-amber-600"
-            />
-            <span className="min-w-0">
-              {item.label}
-              {item.note && <span className="block text-xs text-slate-400">{item.note}</span>}
-            </span>
-          </label>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 export default function OjtBatchForm() {
   const { id } = useParams();
@@ -203,9 +163,9 @@ export default function OjtBatchForm() {
 
           <CheckList
             title="Peserta"
-            hint="Semua karyawan Waschen aktif bisa dipilih. Peserta yang sudah punya nilai atau foto tidak bisa dikeluarkan."
+            hint="Semua karyawan Waschen, Cleanox, dan IKM aktif bisa dipilih. Peserta yang sudah punya nilai atau foto tidak bisa dikeluarkan."
             search
-            items={options.employees.map((e) => ({ id: e.employee_id, label: e.full_name, note: e.position_name }))}
+            items={options.employees.map((e) => ({ id: e.employee_id, label: e.full_name, note: [e.unit, e.position_name].filter(Boolean).join(" · ") }))}
             selected={employees}
             onToggle={toggle(setEmployees)}
           />
@@ -222,7 +182,7 @@ export default function OjtBatchForm() {
               title="Pemantau"
               hint="Berlaku untuk semua peserta batch. Satu pemantau sudah cukup. Hanya hari pertama dan hari terakhir yang dinilai."
               search
-              items={options.employees.map((e) => ({ id: e.employee_id, label: e.full_name, note: e.position_name }))}
+              items={options.employees.map((e) => ({ id: e.employee_id, label: e.full_name, note: [e.unit, e.position_name].filter(Boolean).join(" · ") }))}
               selected={observers}
               onToggle={toggle(setObservers)}
             />

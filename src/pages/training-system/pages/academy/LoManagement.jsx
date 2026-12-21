@@ -4,17 +4,18 @@ import { api } from "../../../../lib/api";
 import { cardCls, ghostBtnCls, inputCls, primaryBtnCls, useToast } from "./helpers";
 import { PageShell, Spinner, StatusBadge } from "./ui";
 
+const targetKey = (row) => (row.company_id ? `unit-${row.company_id}` : `outlet-${row.outlet_id}`);
 const matches = (name, query) => name.toLowerCase().includes(query.trim().toLowerCase());
 
 export default function LoManagement() {
   const { toast, showToast } = useToast();
   const [rows, setRows] = useState([]);
   const [employees, setEmployees] = useState([]);
-  const [outlets, setOutlets] = useState([]);
+  const [targets, setTargets] = useState([]);
   const [employeeId, setEmployeeId] = useState("");
   const [employeeQuery, setEmployeeQuery] = useState("");
-  const [outletQuery, setOutletQuery] = useState("");
-  const [selectedOutlets, setSelectedOutlets] = useState([]);
+  const [targetQuery, setTargetQuery] = useState("");
+  const [selectedTargets, setSelectedTargets] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const loadRows = useCallback(async () => {
@@ -26,41 +27,49 @@ export default function LoManagement() {
     Promise.all([api("/academy/lo/options"), api("/academy/lo")])
       .then(([options, assignments]) => {
         setEmployees(options.employees);
-        setOutlets(options.outlets);
+        // Cleanox dan IKM tanpa cabang, ditaruh di atas daftar cabang.
+        setTargets([
+          ...options.units.map((u) => ({ key: `unit-${u.id}`, name: u.name })),
+          ...options.outlets.map((o) => ({ key: `outlet-${o.id}`, name: o.name })),
+        ]);
         setRows(assignments.data);
       })
       .catch((err) => showToast(err.message, "error"))
       .finally(() => setLoading(false));
   }, [showToast]);
 
-  // Penugasan karyawan terpilih: cabang aktif terkunci, cabang nonaktif bisa dihidupkan kembali dengan mencentangnya.
+  // Penugasan karyawan terpilih: yang aktif terkunci, yang nonaktif bisa dihidupkan kembali dengan mencentangnya.
   const own = rows.filter((row) => String(row.employee_id) === employeeId);
-  const activeOutlets = new Set(own.filter((row) => row.is_active).map((row) => row.outlet_id));
-  const inactiveOutlets = new Set(own.filter((row) => !row.is_active).map((row) => row.outlet_id));
+  const activeTargets = new Set(own.filter((row) => row.is_active).map(targetKey));
+  const inactiveTargets = new Set(own.filter((row) => !row.is_active).map(targetKey));
 
   const shownEmployees = employees.filter((e) => String(e.employee_id) === employeeId || matches(e.full_name, employeeQuery));
-  const shownOutlets = outlets.filter((o) => matches(o.name, outletQuery));
-  const selectable = shownOutlets.filter((o) => !activeOutlets.has(o.id));
+  const shownTargets = targets.filter((t) => matches(t.name, targetQuery));
+  const selectable = shownTargets.filter((t) => !activeTargets.has(t.key));
 
   const chooseEmployee = (value) => {
     setEmployeeId(value);
-    setSelectedOutlets([]);
+    setSelectedTargets([]);
   };
 
-  const toggleOutlet = (id) => setSelectedOutlets((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const toggleTarget = (key) => setSelectedTargets((prev) => (prev.includes(key) ? prev.filter((x) => x !== key) : [...prev, key]));
 
-  const selectAllShown = () => setSelectedOutlets((prev) => [...new Set([...prev, ...selectable.map((o) => o.id)])]);
+  const selectAllShown = () => setSelectedTargets((prev) => [...new Set([...prev, ...selectable.map((t) => t.key)])]);
 
   const assign = async (e) => {
     e.preventDefault();
     try {
       const res = await api("/academy/lo", {
         method: "POST",
-        body: JSON.stringify({ employee_id: Number(employeeId), outlet_ids: selectedOutlets }),
+        body: JSON.stringify({
+          employee_id: Number(employeeId),
+          outlet_ids: selectedTargets.filter((k) => k.startsWith("outlet-")).map((k) => Number(k.slice(7))),
+          company_ids: selectedTargets.filter((k) => k.startsWith("unit-")).map((k) => Number(k.slice(5))),
+        }),
       });
       showToast(res.message);
-      setSelectedOutlets([]);
-      setOutletQuery("");
+      setSelectedTargets([]);
+      setTargetQuery("");
       await loadRows();
     } catch (err) {
       showToast(err.message, "error");
@@ -80,7 +89,7 @@ export default function LoManagement() {
     <PageShell
       icon={HiOutlineUserGroup}
       title="Manajemen LO"
-      subtitle="Leader Officer yang menilai skill matrix di tiap cabang"
+      subtitle="Leader Officer yang menilai skill matrix di tiap cabang, Cleanox, dan IKM"
       toast={toast}
     >
       <form onSubmit={assign} className={`${cardCls} grid gap-4 md:grid-cols-2`}>
@@ -105,39 +114,39 @@ export default function LoManagement() {
         <div className="space-y-2">
           <div className="flex gap-2">
             <input
-              value={outletQuery}
-              onChange={(e) => setOutletQuery(e.target.value)}
-              placeholder="Cari cabang"
-              aria-label="Cari cabang"
+              value={targetQuery}
+              onChange={(e) => setTargetQuery(e.target.value)}
+              placeholder="Cari cabang / unit"
+              aria-label="Cari cabang atau unit"
               className={inputCls}
             />
             <button type="button" onClick={selectAllShown} disabled={!employeeId || selectable.length === 0} className={`${ghostBtnCls} shrink-0`}>
               Pilih semua hasil
             </button>
           </div>
-          <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-slate-200 p-2" role="group" aria-label="Cabang">
+          <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-slate-200 p-2" role="group" aria-label="Cabang dan unit">
             {!employeeId ? (
               <p className="px-2 py-3 text-xs text-slate-400">Pilih karyawan dulu</p>
-            ) : shownOutlets.length === 0 ? (
-              <p className="px-2 py-3 text-xs text-slate-400">Tidak ada cabang yang cocok</p>
+            ) : shownTargets.length === 0 ? (
+              <p className="px-2 py-3 text-xs text-slate-400">Tidak ada cabang atau unit yang cocok</p>
             ) : (
-              shownOutlets.map((outlet) => {
-                const locked = activeOutlets.has(outlet.id);
+              shownTargets.map((target) => {
+                const locked = activeTargets.has(target.key);
                 return (
                   <label
-                    key={outlet.id}
+                    key={target.key}
                     className={`flex items-center gap-3 rounded-lg px-2 py-2 text-sm ${locked ? "text-slate-400" : "cursor-pointer text-slate-700 hover:bg-slate-50"}`}
                   >
                     <input
                       type="checkbox"
-                      checked={locked || selectedOutlets.includes(outlet.id)}
+                      checked={locked || selectedTargets.includes(target.key)}
                       disabled={locked}
-                      onChange={() => toggleOutlet(outlet.id)}
+                      onChange={() => toggleTarget(target.key)}
                       className="h-4 w-4"
                     />
-                    <span className="min-w-0 flex-1 truncate">{outlet.name}</span>
+                    <span className="min-w-0 flex-1 truncate">{target.name}</span>
                     {locked && <span className="text-xs font-semibold text-emerald-600">Sudah ditugaskan</span>}
-                    {!locked && inactiveOutlets.has(outlet.id) && <span className="text-xs font-semibold text-amber-600">Nonaktif</span>}
+                    {!locked && inactiveTargets.has(target.key) && <span className="text-xs font-semibold text-amber-600">Nonaktif</span>}
                   </label>
                 );
               })
@@ -146,8 +155,8 @@ export default function LoManagement() {
         </div>
 
         <div className="md:col-span-2 md:flex md:justify-end">
-          <button type="submit" disabled={!employeeId || selectedOutlets.length === 0} className={primaryBtnCls}>
-            <HiOutlinePlus className="h-4 w-4" /> Tugaskan{selectedOutlets.length > 0 ? ` (${selectedOutlets.length} cabang)` : ""}
+          <button type="submit" disabled={!employeeId || selectedTargets.length === 0} className={primaryBtnCls}>
+            <HiOutlinePlus className="h-4 w-4" /> Tugaskan{selectedTargets.length > 0 ? ` (${selectedTargets.length} cabang/unit)` : ""}
           </button>
         </div>
       </form>
@@ -158,7 +167,7 @@ export default function LoManagement() {
             <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-bold uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="px-6 py-4">Nama</th>
-                <th className="px-6 py-4">Cabang</th>
+                <th className="px-6 py-4">Cabang / Unit</th>
                 <th className="px-6 py-4 text-center">Status</th>
                 <th className="px-6 py-4 text-center">Aksi</th>
               </tr>

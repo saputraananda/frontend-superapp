@@ -5,6 +5,9 @@ import { api } from "../../../../lib/api";
 import { cardCls, cn, ghostBtnCls, iconBtnCls, inputCls, primaryBtnCls, useToast } from "./helpers";
 import { PageShell, Spinner } from "./ui";
 
+// company_id posisi Skill Matrix -> nama perusahaan.
+const COMPANY_NAMES = { 5: "Waschen", 3: "Cleanox", 2: "IKM" };
+
 const toLocalInput = (value) => (value ? String(value).slice(0, 16).replace(" ", "T") : "");
 
 function Field({ label, children }) {
@@ -169,14 +172,16 @@ export default function BatchForm() {
 
   const keyword = search.trim().toLowerCase();
   const candidates = options.employees.filter(
-    (e) => (!outletFilter || e.outlet_id === Number(outletFilter)) && (!keyword || e.full_name.toLowerCase().includes(keyword)),
+    (e) =>
+      (!outletFilter || (outletFilter === "cleanox" || outletFilter === "ikm" ? e.unit.toLowerCase() === outletFilter : e.outlet_id === Number(outletFilter))) &&
+      (!keyword || e.full_name.toLowerCase().includes(keyword)),
   );
 
   return (
     <PageShell
       icon={HiOutlineCalendarDays}
       title={isEdit ? "Ubah Batch" : "Buat Batch"}
-      subtitle="Peserta langsung melihat training ini di Waschen Mobile. Pre-test terbuka saat waktu mulai tiba"
+      subtitle="Peserta langsung melihat training ini di Waschen Mobile atau cleanox-app. Pre-test terbuka saat waktu mulai tiba"
       action={backButton}
       toast={toast}
     >
@@ -242,7 +247,7 @@ export default function BatchForm() {
               <option value="">Pilih posisi</option>
               {options.positions.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name}
+                  {p.name} ({COMPANY_NAMES[p.company_id] ?? "-"})
                 </option>
               ))}
             </select>
@@ -338,6 +343,8 @@ export default function BatchForm() {
           <div className="mb-3 grid gap-2 sm:grid-cols-2">
             <select value={outletFilter} onChange={(e) => setOutletFilter(e.target.value)} aria-label="Filter cabang" className={inputCls}>
               <option value="">Semua cabang</option>
+              <option value="cleanox">Cleanox</option>
+              <option value="ikm">IKM</option>
               {options.outlets.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name}
@@ -365,7 +372,7 @@ export default function BatchForm() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xs font-bold text-slate-700">{e.full_name}</span>
                     <span className="block truncate text-[11px] text-slate-400">
-                      {outletName.get(e.outlet_id) ?? "Tanpa cabang"} · {e.role ?? e.position_name ?? "-"}
+                      {e.unit !== "Waschen" ? e.unit : outletName.get(e.outlet_id) ?? "Tanpa cabang"} · {e.role ?? e.position_name ?? "-"}
                     </span>
                   </span>
                 </label>

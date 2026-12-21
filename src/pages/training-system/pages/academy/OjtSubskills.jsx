@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { HiOutlineBars3, HiOutlineListBullet, HiOutlinePlus } from "react-icons/hi2";
+import { HiOutlineBars3, HiOutlineListBullet, HiOutlinePlus, HiOutlineTrash } from "react-icons/hi2";
 import { api } from "../../../../lib/api";
-import { cardCls, ghostBtnCls, inputCls, primaryBtnCls, useToast } from "./helpers";
+import { cardCls, cn, ghostBtnCls, iconBtnCls, inputCls, primaryBtnCls, useToast } from "./helpers";
 import { PageShell, Spinner, StatusBadge } from "./ui";
 
 const BASE = "/training-management-system/academy";
@@ -13,16 +13,16 @@ export default function OjtSubskills() {
   const { toast, showToast } = useToast();
   // undefined = sedang dimuat, null = kriteria tidak ditemukan.
   const [criterion, setCriterion] = useState(undefined);
-  const [name, setName] = useState("");
   const [typeName, setTypeName] = useState(null);
   const [editing, setEditing] = useState(null);
   const [query, setQuery] = useState("");
   const [dragId, setDragId] = useState(null);
   const [overId, setOverId] = useState(null);
   const [trainings, setTrainings] = useState([]);
-  const [newTopic, setNewTopic] = useState("");
   // Topik dimuat per jenis training yang ditautkan; { trainingId, items } agar tidak setState sinkron di efek.
   const [topicsOf, setTopicsOf] = useState({ trainingId: null, items: [] });
+  // Baris penilaian yang belum disimpan: [{ topic_id, indicator_id }], satu baris satu indikator. null = sama dengan data tersimpan.
+  const [draft, setDraft] = useState(null);
 
   const load = useCallback(async () => {
     const [res, trainingList] = await Promise.all([api("/academy/ojt/criteria"), api("/academy/trainings")]);
@@ -40,8 +40,8 @@ export default function OjtSubskills() {
   }, [trainingId, showToast]);
 
   const topics = topicsOf.trainingId === trainingId ? topicsOf.items : [];
-  // Topik nonaktif hanya tampil bila sub-skill itu sudah memakainya.
-  const topicOptions = (current) => topics.filter((t) => t.is_active || t.id === current);
+  // Topik nonaktif hanya tampil bila jenis ini sudah mencentangnya.
+  const topicChoices = criterion ? topics.filter((t) => t.is_active || criterion.topic_ids.includes(t.id)) : [];
 
   useEffect(() => {
     load().catch((err) => {
@@ -74,16 +74,6 @@ export default function OjtSubskills() {
     setCriterion({ ...criterion, subskills: ids.map((sid) => byId.get(sid)) });
     send(`/academy/ojt/criteria/${id}/subskills/order`, "PUT", { subskill_ids: ids });
   };
-
-  const add = (e) => {
-    e.preventDefault();
-    send(`/academy/ojt/criteria/${id}/subskills`, "POST", { name, topic_id: Number(newTopic) }, () => {
-      setName("");
-      setNewTopic("");
-    });
-  };
-
-  const changeTopic = (sub, value) => send(`/academy/ojt/subskills/${sub.id}`, "PUT", { topic_id: value === "" ? null : Number(value) });
 
   const saveName = (e) => {
     e.preventDefault();
@@ -131,9 +121,35 @@ export default function OjtSubskills() {
     );
   }
 
-  const activeCount = criterion.subskills.filter((s) => s.is_active).length;
+  const activeCount = criterion.subskills.filter((s) => s.is_active).length + criterion.indicators.length;
+  const topicLocked = criterion.topic_ids.length > 0 || criterion.subskills.some((s) => s.topic_id);
   const shown = criterion.subskills.filter((s) => s.name.toLowerCase().includes(query.trim().toLowerCase()));
   const canDrag = query.trim() === "" && editing === null;
+
+  const savedRows = criterion.indicators.map((i) => ({ topic_id: i.topic_id, indicator_id: i.id }));
+  const rows = draft ?? savedRows;
+  // Topik yang bisa dipilih: aktif dan punya indikator aktif (atau sudah dipakai jenis ini).
+  const topicOptions = topicChoices.filter((t) => t.indicators.some((i) => i.is_active));
+  const indicatorOptions = (index) => {
+    const row = rows[index];
+    const taken = new Set(rows.filter((_, i) => i !== index).map((r) => r.indicator_id));
+    return (topics.find((t) => t.id === row.topic_id)?.indicators ?? []).filter((i) => i.is_active && !taken.has(i.id));
+  };
+  const patchRow = (index, fields) => setDraft(rows.map((r, i) => (i === index ? { ...r, ...fields } : r)));
+  const saveTopics = () => {
+    if (rows.some((r) => !r.topic_id || !r.indicator_id)) {
+      showToast("Pilih topik dan indikator di tiap baris atau hapus barisnya", "error");
+      return;
+    }
+    const byTopic = new Map();
+    for (const r of rows) byTopic.set(r.topic_id, [...(byTopic.get(r.topic_id) ?? []), r.indicator_id]);
+    send(
+      `/academy/ojt/criteria/${id}/topics`,
+      "PUT",
+      { topics: [...byTopic].map(([topic_id, indicator_ids]) => ({ topic_id, indicator_ids })) },
+      () => setDraft(null)
+    );
+  };
 
   return (
     <PageShell
@@ -160,10 +176,10 @@ export default function OjtSubskills() {
         </button>
         <select
           value={criterion.training_id ?? ""}
-          disabled={criterion.subskills.some((s) => s.topic_id)}
+          disabled={topicLocked}
           onChange={(e) => send(`/academy/ojt/criteria/${id}`, "PUT", { training_id: Number(e.target.value) })}
           aria-label="Jenis training"
-          title={criterion.subskills.some((s) => s.topic_id) ? "Tidak bisa diganti karena sub-skill sudah punya topik" : undefined}
+          title={topicLocked ? "Tidak bisa diganti karena topik sudah dipilih" : undefined}
           className={`${inputCls} sm:w-72 sm:shrink-0`}
         >
           <option value="" disabled>
@@ -177,40 +193,79 @@ export default function OjtSubskills() {
               </option>
             ))}
         </select>
-        {criterion.subskills.length === 0 && criterion.batch_count === 0 && (
+        {criterion.subskills.length === 0 && criterion.topic_ids.length === 0 && criterion.batch_count === 0 && (
           <button type="button" onClick={removeType} className={`${ghostBtnCls} shrink-0 text-rose-600`}>
             Hapus Jenis
           </button>
         )}
       </form>
 
-      <form onSubmit={add} className={`${cardCls} grid gap-3 md:grid-cols-[1fr_18rem_auto]`}>
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          maxLength={200}
-          placeholder="Nama sub-skill, misalnya Melipat"
-          aria-label="Nama sub-skill"
-          className={inputCls}
-        />
-        <select
-          value={newTopic}
-          onChange={(e) => setNewTopic(e.target.value)}
-          disabled={!trainingId}
-          aria-label="Topik sub-skill"
-          className={inputCls}
-        >
-          <option value="">{trainingId ? "Pilih topik" : "Pilih jenis training dulu"}</option>
-          {topicOptions(null).map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
-        <button type="submit" disabled={!name.trim() || !newTopic} className={primaryBtnCls}>
-          <HiOutlinePlus className="h-4 w-4" /> Tambah sub-skill
-        </button>
-      </form>
+      <section className={cardCls}>
+        <h2 className="text-sm font-bold text-slate-800">Topik penilaian</h2>
+        <p className="mb-3 text-xs text-slate-400">
+          Tambah penilaian satu per satu: pilih topik jenis training ini, lalu indikatornya. Indikator terpilih menjadi sub-skill OJT
+          yang dibuat sesudahnya. Tambah atau ubah indikator lewat Master Topik.
+        </p>
+        {!trainingId ? (
+          <p className="text-xs text-slate-400">Pilih jenis training dulu</p>
+        ) : (
+          <div className="space-y-2">
+            {rows.map((row, index) => (
+              <div key={index} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <select
+                  value={row.topic_id ?? ""}
+                  onChange={(e) => patchRow(index, { topic_id: e.target.value ? Number(e.target.value) : null, indicator_id: null })}
+                  aria-label="Topik"
+                  className={cn(inputCls, "sm:w-56 sm:shrink-0")}
+                >
+                  <option value="">Pilih topik</option>
+                  {topicOptions.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={row.indicator_id ?? ""}
+                  onChange={(e) => patchRow(index, { indicator_id: e.target.value ? Number(e.target.value) : null })}
+                  disabled={!row.topic_id}
+                  aria-label="Indikator"
+                  className={inputCls}
+                >
+                  <option value="">Pilih indikator</option>
+                  {indicatorOptions(index).map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.indicator_text}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setDraft(rows.filter((_, i) => i !== index))}
+                  aria-label="Hapus penilaian"
+                  className={cn(iconBtnCls, "self-end sm:self-auto")}
+                >
+                  <HiOutlineTrash className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+            {rows.length === 0 && <p className="text-xs text-slate-400">Belum ada penilaian dari topik</p>}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setDraft([...rows, { topic_id: null, indicator_id: null }])}
+                disabled={topicOptions.length === 0}
+                className={ghostBtnCls}
+              >
+                <HiOutlinePlus className="h-4 w-4" /> Tambah Penilaian
+              </button>
+              <button type="button" onClick={saveTopics} disabled={draft === null} className={primaryBtnCls}>
+                Simpan Topik dan Indikator
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg shadow-slate-200/50">
         <div className="space-y-1 border-b border-slate-200 p-4">
@@ -225,8 +280,7 @@ export default function OjtSubskills() {
             {query.trim() === ""
               ? "Tarik baris untuk mengatur urutan. Urutan dipakai di form penilaian OJT."
               : "Kosongkan pencarian untuk mengatur urutan."}{" "}
-            Sub-skill yang ditambah, diganti, atau diurutkan ulang di sini hanya berlaku untuk OJT yang dibuat sesudahnya. Topik dari jenis training yang
-            dipilih, hanya sebagai penanda dan pengelompokan.
+            Sub-skill lama dibawa ke OJT yang dibuat sesudahnya, bersama indikator topik di atas. Sub-skill baru tidak ditambah di sini lagi: tulis sebagai indikator di Master Topik.
           </p>
         </div>
         <div className="overflow-x-auto">
@@ -234,7 +288,7 @@ export default function OjtSubskills() {
             <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-bold uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="w-10 px-3 py-4" aria-label="Urutan" />
-                <th className="px-6 py-4">Sub-skill</th>
+                <th className="px-6 py-4">Sub-skill lama</th>
                 <th className="px-6 py-4">Topik</th>
                 <th className="px-6 py-4 text-center">Status</th>
                 <th className="px-6 py-4 text-center">Aksi</th>
@@ -295,22 +349,7 @@ export default function OjtSubskills() {
                       )}
                     </td>
                     <td className="px-6 py-4">
-                      <select
-                        value={sub.topic_id ?? ""}
-                        disabled={!trainingId}
-                        onChange={(e) => changeTopic(sub, e.target.value)}
-                        aria-label={`Topik ${sub.name}`}
-                        className={inputCls}
-                      >
-                        <option value="" disabled>
-                          Belum ada topik
-                        </option>
-                        {topicOptions(sub.topic_id).map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name}
-                          </option>
-                        ))}
-                      </select>
+                      <span className="text-slate-500">{sub.topic_name ?? "-"}</span>
                     </td>
                     <td className="px-6 py-4 text-center">
                       <StatusBadge active={sub.is_active} />
