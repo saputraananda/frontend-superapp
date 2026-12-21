@@ -137,6 +137,8 @@ export default function CrmLeadFormModal({ open, lead, defaultStatus, adCodes, o
 		setForm((current) => ({ ...current, [key]: value }));
 	};
 	const isClosing = form.closing_status === "Closing";
+	// Nilai bawaan chatbot di luar daftar tetap tampil (dan bisa dipilih lagi) agar tidak tampak "Tidak".
+	const legacyForwardReason = lead?.forward_reason && !FORWARD_REASONS.includes(lead.forward_reason) ? lead.forward_reason : null;
 	const { confirmPhoneNumber, phoneConfirmDialog } = usePhoneNumberConfirm();
 
 	async function handleSubmit() {
@@ -234,6 +236,7 @@ export default function CrmLeadFormModal({ open, lead, defaultStatus, adCodes, o
 				<Field label="Diteruskan ke konsultan">
 					<select className={INPUT_CLASS} value={form.forward_reason} onChange={setField("forward_reason")}>
 						<option value="">Tidak</option>
+						{legacyForwardReason && <option>{legacyForwardReason}</option>}
 						{FORWARD_REASONS.map((reason) => (
 							<option key={reason}>{reason}</option>
 						))}
