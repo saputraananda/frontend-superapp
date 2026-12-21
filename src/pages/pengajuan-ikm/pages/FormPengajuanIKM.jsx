@@ -19,7 +19,7 @@ const EMPTY = {
     nama_barang: "", deskripsi: "", merk: "", qty: "1", satuan_id: "", estimasi_str: "", alasan_pembelian: "",
     link_title: "", link_url: "",
     requires_spv: "0", spv_employee_id: "", position_id: "",
-    bank_id: "", nomor_rekening: "", atas_nama: "",
+    bank_id: "", nomor_rekening: "", atas_nama: "", receive_method: "transfer",
 };
 
 const formatBytes = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.ceil(b / 1024)} KB`);
@@ -86,7 +86,7 @@ export default function FormPengajuanIKM() {
             bank_id: p.bank_id || meta.me.bank_id || "",
             nomor_rekening: p.nomor_rekening || meta.me.bank_account_number || "",
             atas_nama: p.atas_nama || toTitleCase(meta.me.full_name || ""),
-            // Jabatan default = posisi karyawan (bila termasuk posisi IKM)
+            // Jabatan default = posisi karyawan sendiri (IKM → posisi IKM, management Alora → posisi WAI)
             position_id: p.position_id || ((meta.positions || []).some((x) => Number(x.position_id) === Number(meta.me.position_id))
                 ? String(meta.me.position_id) : ""),
         }));
@@ -109,6 +109,7 @@ export default function FormPengajuanIKM() {
                 requires_spv: Number(d.requires_spv) ? "1" : "0", spv_employee_id: d.spv_employee_id || "",
                 position_id: d.position_id ? String(d.position_id) : "",
                 bank_id: d.bank_id || "", nomor_rekening: d.nomor_rekening || "", atas_nama: d.atas_nama || "",
+                receive_method: d.receive_method === "tunai" ? "tunai" : "transfer",
             });
             setExisting((d.attachments || []).filter((a) => a.kind === "lampiran"));
             setLoadingEdit(false);
@@ -151,7 +152,8 @@ export default function FormPengajuanIKM() {
         if (!harga) return showToast("error", reimb ? "Nominal wajib diisi" : "Estimasi harga wajib diisi");
         if (!form.position_id) return showToast("error", "Pilih jabatan");
         if (!meta.me.roles?.isSpvLevel && form.requires_spv === "1" && !form.spv_employee_id) return showToast("error", "Pilih SPV yang akan menyetujui");
-        if (reimb && (!form.bank_id || !form.nomor_rekening || !form.atas_nama.trim())) return showToast("error", "Rekening tujuan reimburse wajib diisi");
+        const tunai = reimb && form.receive_method === "tunai";
+        if (reimb && !tunai && (!form.bank_id || !form.nomor_rekening || !form.atas_nama.trim())) return showToast("error", "Rekening tujuan reimburse wajib diisi");
 
         const fd = new FormData();
         fd.append("type", form.type);
@@ -172,6 +174,9 @@ export default function FormPengajuanIKM() {
         fd.append("spv_employee_id", spvOn ? form.spv_employee_id : "");
         fd.append("requires_ga", reimb || meta.me.roles?.ga ? "0" : "1"); // Pengajuan wajib GA (kecuali pengaju GA), reimburse langsung Finance
         if (reimb) {
+            fd.append("receive_method", tunai ? "tunai" : "transfer");
+        }
+        if (reimb && !tunai) {
             fd.append("bank_id", form.bank_id);
             fd.append("nomor_rekening", form.nomor_rekening);
             fd.append("atas_nama", form.atas_nama.trim());
@@ -422,7 +427,7 @@ export default function FormPengajuanIKM() {
                                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                                     {existing.map((a) => {
                                         const ext = getExt(a.original_name || a.file_path);
-                                        const src = assetUrl(a.file_path);
+                                        const src = a.file_url || assetUrl(a.file_path);
                                         return (
                                             <Thumb key={a.attachment_id} name={a.original_name || a.file_path} src={src} ext={ext}
                                                 kind={isImageExt(ext) ? "image" : isPdfExt(ext) ? "pdf" : "other"}
@@ -457,9 +462,22 @@ export default function FormPengajuanIKM() {
                 {reimb && (
                     <div className="bg-white rounded-2xl border border-sky-200/80 shadow-lg shadow-sky-200/40 p-5 space-y-4">
                         <div className="flex items-center justify-between">
-                            <p className="text-xs font-bold text-sky-700 uppercase tracking-widest">Rekening Tujuan</p>
-                            <span className="text-[10px] text-slate-400 italic">Terisi dari data karyawan, bisa diubah</span>
+                            <p className="text-xs font-bold text-sky-700 uppercase tracking-widest">Penerimaan Dana</p>
+                            {form.receive_method !== "tunai" && <span className="text-[10px] text-slate-400 italic">Terisi dari data karyawan, bisa diubah</span>}
                         </div>
+                        <div className="grid grid-cols-2 gap-2">
+                            {[["transfer", "Transfer"], ["tunai", "Tunai"]].map(([v, l]) => (
+                                <button key={v} type="button" onClick={() => set("receive_method", v)}
+                                    className={cn("flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm font-semibold transition",
+                                        form.receive_method === v ? "border-[#1D4F91] bg-blue-50 text-[#1D4F91]" : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100")}>
+                                    <span className={cn("grid h-4 w-4 place-items-center rounded-full border-2", form.receive_method === v ? "border-[#1D4F91]" : "border-slate-300")}>
+                                        {form.receive_method === v && <span className="h-2 w-2 rounded-full bg-[#1D4F91]" />}
+                                    </span>
+                                    {l}
+                                </button>
+                            ))}
+                        </div>
+                        {form.receive_method !== "tunai" && (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label className={LABEL_CLS}>Nama Bank <span className="text-rose-500">*</span></label>
@@ -479,6 +497,7 @@ export default function FormPengajuanIKM() {
                                     onChange={(e) => set("atas_nama", toTitleCase(e.target.value))} placeholder="Nama pemilik rekening" />
                             </div>
                         </div>
+                        )}
                     </div>
                 )}
 

@@ -60,10 +60,15 @@ export function EditDataForm({ d, meta, onSaved, onError }) {
     }, []);
     const q = search.trim().toLowerCase();
     const shown = useMemo(() => (q ? employees.filter((e) => e.full_name?.toLowerCase().includes(q)) : employees), [employees, q]);
+    // Jabatan mengikuti perusahaan pengaju: IKM → posisi IKM, management Alora → posisi WAI
+    const selEmp = employees.find((x) => String(x.employee_id) === String(f.employee_id));
+    const posCode = Number(selEmp?.company_id) === 1 ? "WAI" : "IKM";
+    const posOptions = (meta?.all_positions || meta?.positions || []).filter((p) => !p.company_code || p.company_code === posCode);
     const pickEmployee = (id) => {
         const e = employees.find((x) => String(x.employee_id) === id);
-        const ikmPos = (meta?.positions || []).some((p) => String(p.position_id) === String(e?.position_id));
-        setF((s) => ({ ...s, employee_id: id, position_id: ikmPos ? String(e.position_id) : s.position_id }));
+        const code = Number(e?.company_id) === 1 ? "WAI" : "IKM";
+        const own = (meta?.all_positions || []).some((p) => p.company_code === code && String(p.position_id) === String(e?.position_id));
+        setF((s) => ({ ...s, employee_id: id, position_id: own ? String(e.position_id) : "" }));
     };
     const save = async () => {
         setBusy(true);
@@ -85,13 +90,13 @@ export function EditDataForm({ d, meta, onSaved, onError }) {
                         </option>
                     ))}
                 </select>
-                <p className="text-[10px] text-slate-400 mt-0.5">Jabatan otomatis mengikuti karyawan IKM yang dipilih, dan masih bisa diganti.</p>
+                <p className="text-[10px] text-slate-400 mt-0.5">Jabatan otomatis mengikuti karyawan yang dipilih, dan masih bisa diganti.</p>
             </div>
             <div>
                 <label className={LBL}>Jabatan <span className="text-rose-500">*</span></label>
                 <select className={cn(INP, "text-xs")} value={f.position_id} onChange={(e) => setF((s) => ({ ...s, position_id: e.target.value }))}>
                     <option value="">— Pilih —</option>
-                    {(meta?.positions || []).map((p) => <option key={p.position_id} value={p.position_id}>{p.position_name}</option>)}
+                    {posOptions.map((p) => <option key={p.position_id} value={p.position_id}>{p.position_name}</option>)}
                 </select>
             </div>
             <div>

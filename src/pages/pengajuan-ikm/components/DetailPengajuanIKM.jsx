@@ -5,6 +5,7 @@ import {
     HiOutlineXMark, HiOutlineCheck, HiOutlineNoSymbol, HiOutlineBanknotes, HiOutlineDocumentArrowUp,
     HiOutlinePencilSquare, HiOutlineTrash, HiOutlineArrowTopRightOnSquare, HiOutlineCreditCard,
     HiOutlineDocumentPlus, HiOutlineDocumentText, HiOutlineClock, HiOutlinePaperAirplane,
+    HiOutlineBuildingStorefront, HiOutlineLink, HiOutlinePaperClip,
 } from "react-icons/hi2";
 import { api, apiUpload, assetUrl } from "../../../lib/api";
 import { cn, rupiah, formatRupiahInput, stripRupiah, tgl, tglJam, ATT_LABEL, logLabel, toTitleCase, getExt, isImageExt, isPdfExt } from "../utils/format";
@@ -41,7 +42,7 @@ function initForm(mode, d) {
             : { nominal: Math.round(d.sisa_bayar || 0) };
     }
     if (mode === "approve" && d.step === "ga") return {
-        ga_qty: d.qty, ga_merk: d.merk || "",
+        ga_qty: Number(d.qty) || 1, ga_merk: d.merk || "",
         // Sumber pembelian dipilih GA: vendor (Master Vendor IKM) atau link dari pengaju
         vendor_mode: d.vendor_id ? "vendor" : (d.link_title || d.link_url ? "link" : "vendor"),
         vendor_id: d.vendor_id || "", link_title: d.link_title || "", link_url: d.link_url || "",
@@ -136,46 +137,80 @@ function ActionPanel({ d, meta, mode, onCancel, onDone }) {
                 )}
 
                 {mode === "approve" && d.step === "ga" && (
-                    <div className="grid gap-3 sm:grid-cols-3">
-                        <label className="text-xs text-slate-500">Qty disetujui
-                            <input type="number" step="any" className={cn(inputCls, "mt-1")} value={form.ga_qty ?? ""} onChange={e => set("ga_qty", e.target.value)} />
-                        </label>
-                        <label className="text-xs text-slate-500">Merk
-                            <input className={cn(inputCls, "mt-1")} value={form.ga_merk ?? ""} onChange={e => set("ga_merk", e.target.value)} />
-                        </label>
-                        <div className="sm:col-span-2">
-                            <p className="text-xs text-slate-500">Sumber Pembelian <span className="text-rose-500">*</span></p>
-                            <div className="mt-1 inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
-                                {[["vendor", "Vendor"], ["link", "Link / Toko Online"]].map(([v, l]) => (
-                                    <button key={v} type="button" onClick={() => set("vendor_mode", v)}
-                                        className={cn("rounded-md px-3 py-1 text-xs font-semibold transition", form.vendor_mode === v ? "bg-[#1D4F91] text-white" : "text-slate-500 hover:bg-slate-50")}>
-                                        {l}
-                                    </button>
-                                ))}
+                    <div className="space-y-4">
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                                <FieldLabel>Qty disetujui</FieldLabel>
+                                <div className="relative">
+                                    <input type="number" step="any" min="0" className={cn(inputCls, "pr-20 tabular-nums")} value={form.ga_qty ?? ""} onChange={e => set("ga_qty", e.target.value)} />
+                                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">{d.satuan || "unit"}</span>
+                                </div>
+                                <p className="mt-1 text-[11px] text-slate-400">Diajukan: {Number(d.qty)} {d.satuan || ""}</p>
+                            </div>
+                            <div>
+                                <FieldLabel>Merk / Spesifikasi</FieldLabel>
+                                <input className={inputCls} value={form.ga_merk ?? ""} placeholder="Opsional" onChange={e => set("ga_merk", e.target.value)} />
                             </div>
                         </div>
+
+                        <div>
+                            <FieldLabel required>Sumber Pembelian</FieldLabel>
+                            <div className="grid gap-2 sm:grid-cols-2">
+                                {[
+                                    ["vendor", "Vendor", "Dari Master Vendor IKM", HiOutlineBuildingStorefront],
+                                    ["link", "Link / Toko Online", "Marketplace atau website", HiOutlineLink],
+                                ].map(([v, l, sub, Icon]) => {
+                                    const on = form.vendor_mode === v;
+                                    return (
+                                        <button key={v} type="button" onClick={() => set("vendor_mode", v)}
+                                            className={cn("flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition",
+                                                on ? "border-[#1D4F91] bg-white ring-2 ring-[#1D4F91]/15" : "border-slate-200 bg-white/70 hover:bg-white")}>
+                                            <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-lg", on ? "bg-[#1D4F91] text-white" : "bg-slate-100 text-slate-500")}>
+                                                <Icon className="h-5 w-5" />
+                                            </span>
+                                            <span className="min-w-0 flex-1">
+                                                <span className={cn("block text-sm font-semibold", on ? "text-[#1D4F91]" : "text-slate-700")}>{l}</span>
+                                                <span className="block text-[11px] text-slate-400">{sub}</span>
+                                            </span>
+                                            <span className={cn("grid h-4 w-4 shrink-0 place-items-center rounded-full border-2", on ? "border-[#1D4F91]" : "border-slate-300")}>
+                                                {on && <span className="h-2 w-2 rounded-full bg-[#1D4F91]" />}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
                         {form.vendor_mode === "link" ? (
-                            <>
-                                <label className="text-xs text-slate-500">Judul Link / Sumber
-                                    <input className={cn(inputCls, "mt-1")} value={form.link_title ?? ""} maxLength={150} placeholder="Contoh: Shopee, Tokopedia" onChange={e => set("link_title", e.target.value)} />
-                                </label>
-                                <label className="text-xs text-slate-500">URL Link
-                                    <input className={cn(inputCls, "mt-1")} value={form.link_url ?? ""} maxLength={500} placeholder="https://..." onChange={e => set("link_url", e.target.value)} />
-                                </label>
-                            </>
+                            <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
+                                <div>
+                                    <FieldLabel>Judul Link / Sumber</FieldLabel>
+                                    <input className={inputCls} value={form.link_title ?? ""} maxLength={150} placeholder="Contoh: Shopee, Tokopedia" onChange={e => set("link_title", e.target.value)} />
+                                </div>
+                                <div>
+                                    <FieldLabel>URL Link</FieldLabel>
+                                    <input className={inputCls} value={form.link_url ?? ""} maxLength={500} placeholder="https://..." onChange={e => set("link_url", e.target.value)} />
+                                </div>
+                                <p className="text-[11px] text-slate-400 sm:col-span-2">Isi minimal salah satu: judul atau URL.</p>
+                            </div>
                         ) : (
-                            <label className="text-xs text-slate-500 sm:col-span-2">Vendor
-                                <select className={cn(inputCls, "mt-1")} value={form.vendor_id ?? ""} onChange={e => set("vendor_id", e.target.value)}>
+                            <div>
+                                <FieldLabel required>Vendor</FieldLabel>
+                                <select className={inputCls} value={form.vendor_id ?? ""} onChange={e => set("vendor_id", e.target.value)}>
                                     <option value="">— Pilih vendor —</option>
                                     {(meta?.vendors || []).map(v => <option key={v.id} value={v.id}>{v.nama_vendor}</option>)}
                                 </select>
-                                {(d.link_title || d.link_url) && <span className="mt-1 block text-[11px] text-slate-400">Referensi pengaju: {d.link_title || d.link_url}</span>}
-                            </label>
+                                {!(meta?.vendors || []).length && <p className="mt-1 text-[11px] text-amber-600">Master Vendor IKM masih kosong — gunakan Link / Toko Online.</p>}
+                                {(d.link_title || d.link_url) && <p className="mt-1 text-[11px] text-slate-400">Referensi pengaju: {d.link_title || d.link_url}</p>}
+                            </div>
                         )}
                     </div>
                 )}
                 {mode === "approve" && (
-                    <textarea rows={2} className={inputCls} placeholder="Catatan (opsional)" value={form.note || ""} onChange={e => set("note", e.target.value)} />
+                    <div>
+                        <FieldLabel>Catatan</FieldLabel>
+                        <textarea rows={2} className={cn(inputCls, "resize-none")} placeholder="Opsional" value={form.note || ""} onChange={e => set("note", e.target.value)} />
+                    </div>
                 )}
 
                 {mode === "pay" && firstPay && (
@@ -241,21 +276,60 @@ function ActionPanel({ d, meta, mode, onCancel, onDone }) {
                 )}
 
                 {(mode === "pay" || mode === "complete" || (mode === "approve" && d.step === "ga")) && (
-                    <label className="block text-xs text-slate-500">
-                        {mode === "pay" ? "Bukti bayar (wajib)" : mode === "complete" ? "Invoice (wajib)" : "Invoice / penawaran vendor (opsional)"}
-                        <input type="file" multiple={mode !== "pay"} accept="image/*,application/pdf"
-                            className="mt-1 block w-full text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:font-semibold file:text-blue-900"
-                            onChange={e => setFiles(Array.from(e.target.files || []))} />
-                    </label>
+                    <div>
+                        <FieldLabel required={mode !== "approve"}>
+                            {mode === "pay" ? "Bukti bayar" : mode === "complete" ? "Invoice" : "Invoice / penawaran vendor"}
+                        </FieldLabel>
+                        <FilePick multiple={mode !== "pay"} files={files} onChange={setFiles} />
+                    </div>
                 )}
 
             {err && <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{err}</p>}
             <div className="flex justify-end gap-2">
-                <button disabled={busy} onClick={onCancel} className="rounded-lg border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">Batal</button>
-                <button disabled={busy} onClick={submit} className={cn("rounded-lg px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-60 transition", st.btn)}>
-                    {busy ? "Menyimpan..." : mode === "reject" ? "Tolak Pengajuan" : "Simpan"}
+                <button disabled={busy} onClick={onCancel} className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Batal</button>
+                <button disabled={busy} onClick={submit} className={cn("inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-60 transition", st.btn)}>
+                    {mode !== "reject" && <HiOutlineCheck className="h-4 w-4" />}
+                    {busy ? "Menyimpan..." : mode === "reject" ? "Tolak Pengajuan" : mode === "approve" ? "Setujui" : "Simpan"}
                 </button>
             </div>
+        </div>
+    );
+}
+
+function FieldLabel({ children, required }) {
+    return (
+        <p className="mb-1 text-xs font-semibold text-slate-600">
+            {children} {required && <span className="text-rose-500">*</span>}
+        </p>
+    );
+}
+
+/** Tombol pilih file + daftar file terpilih (pengganti input file bawaan browser). */
+function FilePick({ multiple, files, onChange }) {
+    const ref = useRef(null);
+    return (
+        <div className="space-y-2">
+            <input ref={ref} type="file" multiple={multiple} accept="image/*,application/pdf" className="hidden"
+                onChange={e => { onChange(Array.from(e.target.files || [])); e.target.value = ""; }} />
+            <button type="button" onClick={() => ref.current?.click()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-200 bg-white/70 px-3 py-3 text-sm font-semibold text-slate-500 transition hover:border-[#1D4F91]/40 hover:bg-white hover:text-[#1D4F91]">
+                <HiOutlinePaperClip className="h-4 w-4" />
+                {files.length ? "Ganti file" : "Pilih file"}
+                <span className="text-[11px] font-normal text-slate-400">Gambar / PDF</span>
+            </button>
+            {files.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                    {files.map((f, i) => (
+                        <span key={i} className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-slate-200 bg-white py-0.5 pl-2.5 pr-1 text-[11px] font-medium text-slate-600">
+                            <span className="truncate max-w-[180px]">{f.name}</span>
+                            <button type="button" onClick={() => onChange(files.filter((_, j) => j !== i))}
+                                className="grid h-4 w-4 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-rose-500">
+                                <HiOutlineXMark className="h-3 w-3" />
+                            </button>
+                        </span>
+                    ))}
+                </div>
+            )}
         </div>
     );
 }
@@ -446,9 +520,12 @@ export default function DetailPengajuanIKM({ source, id, onClose, onChanged }) {
                             )}
                             {reimb && (
                                 <div className="border-t border-slate-100 pt-3 grid grid-cols-2 sm:grid-cols-3 gap-3">
-                                    <Info label="Bank">{d.bank_name}</Info>
-                                    <Info label="No. Rekening">{d.nomor_rekening}</Info>
-                                    <Info label="Atas Nama">{d.atas_nama}</Info>
+                                    <Info label="Diterima">{d.receive_method === "tunai" ? "Tunai" : "Transfer"}</Info>
+                                    {d.receive_method !== "tunai" && (<>
+                                        <Info label="Bank">{d.bank_name}</Info>
+                                        <Info label="No. Rekening">{d.nomor_rekening}</Info>
+                                        <Info label="Atas Nama">{d.atas_nama}</Info>
+                                    </>)}
                                 </div>
                             )}
                             </>)}
@@ -508,7 +585,7 @@ export default function DetailPengajuanIKM({ source, id, onClose, onChanged }) {
                                 {(d.attachments || []).length === 0 && <p className="text-xs text-slate-400">Belum ada lampiran.</p>}
                                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                                     {d.attachments.map((a) => {
-                                        const src = assetUrl(a.file_path);
+                                        const src = a.file_url || assetUrl(a.file_path);
                                         const ext = getExt(a.original_name || a.file_path);
                                         return (
                                             <a key={`${a.kind}-${a.attachment_id}`} href={src} target="_blank" rel="noreferrer"

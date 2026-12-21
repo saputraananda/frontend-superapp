@@ -201,7 +201,6 @@ import OjtBatchForm from "./pages/training-system/pages/academy/OjtBatchForm";
 import OjtBatchDetail from "./pages/training-system/pages/academy/OjtBatchDetail";
 import OjtDetail from "./pages/training-system/pages/academy/OjtDetail";
 import OjtSubskills from "./pages/training-system/pages/academy/OjtSubskills";
-import LibraryList from "./pages/training-system/pages/academy/LibraryList";
 
 // Project Management V2 Imports
 import ProjectManagementV2 from "./pages/project-management-v2";
@@ -823,7 +822,6 @@ export default function App() {
           <Route path="/training-management-system/academy/ojt/batch/:id/edit" element={<OjtBatchForm />} />
           <Route path="/training-management-system/academy/ojt/:id" element={<OjtDetail />} />
           <Route path="/training-management-system/academy/master-sikap" element={<MasterSikap />} />
-          <Route path="/training-management-system/academy/library" element={<LibraryList />} />
           <Route path="/training-management-system/academy/ojt-master" element={<OjtMaster mode="master" />} />
           <Route path="/training-management-system/academy/ojt-master/master/:masterId" element={<OjtTypeList mode="master" />} />
           <Route path="/training-management-system/academy/ojt-master/jenis/:id" element={<OjtSubskills />} />

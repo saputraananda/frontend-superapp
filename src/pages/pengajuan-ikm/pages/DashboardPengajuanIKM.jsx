@@ -49,7 +49,8 @@ export default function DashboardPengajuanIKM() {
     const navigate = useNavigate();
     const { meta } = usePengajuanIkmMeta();
     const roles = meta?.me?.roles || {};
-    const viewAll = !!roles.viewAll;                       // Finance/GA/Direktur/management Alora
+    const viewAll = !!roles.viewAll;                       // Finance/GA/Direktur
+    const deptScope = !!roles.deptScope;                   // management Alora: departemennya saja
     const isFinanceOrGA = !!(roles.finance || roles.ga || roles.direktur);
 
     // ── Opsi filter scope: Posisi + Rumah Sakit (null = semua) ───────────
@@ -210,7 +211,9 @@ export default function DashboardPengajuanIKM() {
     const handleChanged = () => setRefreshTick((x) => x + 1);
 
     // Label posisi di pojok kanan atas
-    const scopeLabel = !viewAll
+    const scopeLabel = deptScope
+        ? (meta?.me?.department_name || "Departemen Saya")
+        : !viewAll
         ? (meta?.me?.position_name || "—")
         : posSel === null
             ? "Semua Posisi"
@@ -254,7 +257,9 @@ export default function DashboardPengajuanIKM() {
                         <p className="text-xs text-slate-500 mt-0.5">
                             {viewAll
                                 ? "Monitoring pengeluaran IKM per klasifikasi, posisi & rumah sakit"
-                                : "Ringkasan pengeluaran posisi Anda per klasifikasi"}
+                                : deptScope
+                                    ? "Ringkasan pengajuan departemen Anda ke IKM per klasifikasi"
+                                    : "Ringkasan pengeluaran posisi Anda per klasifikasi"}
                         </p>
                     </div>
                     <div className="flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-[#1D4F91]">
@@ -317,6 +322,7 @@ export default function DashboardPengajuanIKM() {
                     setSearchInput={setCSI}
                     onDetail={(row) => setDetail({ source: row.source, id: row.pr_id })}
                     scopeName={scopeLabel}
+                    scopeTitle={deptScope ? "Departemen" : "Posisi"}
                 />
             ) : (
                 <ClassificationPanel
@@ -389,7 +395,7 @@ export default function DashboardPengajuanIKM() {
 // ─────────────────────────────────────────────────────────────────────────────
 // CreditListSection — daftar pembayaran kredit (sama dengan Pengajuan Alora)
 // ─────────────────────────────────────────────────────────────────────────────
-function CreditListSection({ data, summary, loading, filter, setFilter, searchInput, setSearchInput, onDetail, scopeName }) {
+function CreditListSection({ data, summary, loading, filter, setFilter, searchInput, setSearchInput, onDetail, scopeName, scopeTitle }) {
     const pctOf = (target, paid) => (target ? Math.min(100, Math.round((paid / target) * 100)) : 0);
 
     return (
@@ -402,7 +408,7 @@ function CreditListSection({ data, summary, loading, filter, setFilter, searchIn
                             Pengajuan Pembayaran Kredit
                         </p>
                         <p className="text-[11px] text-slate-400 mt-0.5">
-                            Posisi: <span className="font-semibold text-slate-600">{scopeName || "—"}</span>
+                            {scopeTitle || "Posisi"}: <span className="font-semibold text-slate-600">{scopeName || "—"}</span>
                             {" · "}Klik pengajuan untuk proses pelunasan
                         </p>
                     </div>
