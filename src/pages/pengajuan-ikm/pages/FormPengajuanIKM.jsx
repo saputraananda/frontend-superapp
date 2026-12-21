@@ -86,7 +86,7 @@ export default function FormPengajuanIKM() {
             bank_id: p.bank_id || meta.me.bank_id || "",
             nomor_rekening: p.nomor_rekening || meta.me.bank_account_number || "",
             atas_nama: p.atas_nama || toTitleCase(meta.me.full_name || ""),
-            // Jabatan default = posisi karyawan (bila termasuk posisi IKM)
+            // Jabatan default = posisi karyawan sendiri (IKM → posisi IKM, management Alora → posisi WAI)
             position_id: p.position_id || ((meta.positions || []).some((x) => Number(x.position_id) === Number(meta.me.position_id))
                 ? String(meta.me.position_id) : ""),
         }));
