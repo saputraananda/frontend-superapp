@@ -139,9 +139,12 @@ function Preview({ kind, d }) {
                         <Field label="Tipe">{x.reimb ? "Reimburse" : "Pengajuan Barang"}</Field>
                         {x.reimb ? (
                             <>
+                                <Field label="Diterima">{d.receive_method === "tunai" ? "Tunai" : "Transfer"}</Field>
+                                {d.receive_method !== "tunai" && (<>
                                 <Field label="Bank">{toTitleCase(d.bank_name)}</Field>
                                 <div><div className="text-[10px] text-slate-400 uppercase">No. Rekening</div><div className="text-sm font-mono font-semibold text-slate-700">{d.nomor_rekening || "—"}</div></div>
                                 <Field label="Atas Nama">{toTitleCase(d.atas_nama)}</Field>
+                                </>)}
                             </>
                         ) : (
                             <>
@@ -216,7 +219,7 @@ function printHtml(kind, d) {
     if (kind === "po") {
         right = `<div class="space-y"><div class="section-title">Kepada</div>${item("Vendor", `<span style="font-size:14px">${x.vendor ? esc(toTitleCase(x.vendor)) : "—"}</span>`)}${d.vendor_alamat ? item("Alamat", `<span style="font-weight:400">${esc(d.vendor_alamat)}</span>`) : ""}${d.vendor_telepon ? item("Telepon", `<span style="font-weight:400">${esc(d.vendor_telepon)}</span>`) : ""}${url ? item("URL", url) : ""}${item("Tipe", "Pengajuan Barang")}</div>`;
     } else if (x.reimb) {
-        right = `<div class="space-y"><div class="section-title">Detail Reimbursement</div>${item("Tipe", "Reimburse")}${item("Bank", esc(toTitleCase(d.bank_name)))}${item("No. Rekening", `<span class="mono">${esc(d.nomor_rekening || "—")}</span>`)}${item("Atas Nama", esc(toTitleCase(d.atas_nama)))}</div>`;
+        right = `<div class="space-y"><div class="section-title">Detail Reimbursement</div>${item("Tipe", "Reimburse")}${d.receive_method === "tunai" ? item("Diterima", "Tunai") : `${item("Bank", esc(toTitleCase(d.bank_name)))}${item("No. Rekening", `<span class="mono">${esc(d.nomor_rekening || "—")}</span>`)}${item("Atas Nama", esc(toTitleCase(d.atas_nama)))}`}</div>`;
     } else {
         right = `<div class="space-y"><div class="section-title">Detail</div>${item("Tipe", "Pengajuan Barang")}${x.vendor ? item("Vendor", esc(toTitleCase(x.vendor))) : ""}${url ? item("Link Referensi", url) : ""}</div>`;
     }

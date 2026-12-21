@@ -15,6 +15,13 @@ import {
     HiOutlinePlus,
     HiOutlineCheck,
     HiOutlineChevronDown,
+    HiOutlinePaperAirplane,
+    HiOutlinePencilSquare,
+    HiOutlineBanknotes,
+    HiOutlineFlag,
+    HiOutlineTrash,
+    HiOutlineClipboardDocumentCheck,
+    HiOutlineForward,
 } from "react-icons/hi2";
 
 function cn(...c) { return c.filter(Boolean).join(" "); }
@@ -2161,69 +2168,121 @@ export default function PengajuanDetailModal({
                             {/* timeline */}
                             {logs.length > 0 && (
                                 <div className="bg-white rounded-xl border border-slate-200/70 shadow-sm shadow-slate-200/50 p-4">
-                                    <p className="text-[11px] text-slate-400 uppercase mb-3">Riwayat</p>
-                                    <div className="space-y-2.5">
-                                        {logs.map(l => {
-                                            const actionLabels = {
-                                                created: isReimburse ? "Reimburse Dibuat" : "Pengajuan Dibuat",
-                                                approved_spv: "Persetujuan SPV Departemen",
-                                                approved_bod: "Persetujuan Direktur",
-                                                approved_ga: "Persetujuan General Affair",
-                                                approved_finance: "Persetujuan SPV Finance",
-                                                paid: isReimburse ? "Pembayaran & Penyelesaian" : "Proses Pembayaran",
-                                                completed: isReimburse ? "Selesai" : "Penyelesaian",
-                                                rejected: "Ditolak",
-                                                rejected_ga: "Ditolak oleh GA",
-                                                rejected_finance: "Ditolak oleh Finance",
-                                                rejected_payment: "Pembayaran Ditolak oleh Staff Finance",
-                                                updated: "Diperbarui",
-                                                deleted: "Dihapus",
-                                            };
-                                            const label = actionLabels[l.action] || l.action;
-                                            const logDate = new Date(l.logged_at);
-                                            const dateStr = !Number.isNaN(logDate.getTime())
-                                                ? logDate.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })
-                                                : "—";
-                                            const timeStr = !Number.isNaN(logDate.getTime())
-                                                ? logDate.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
-                                                : "";
-
-                                            // Determine if this step has a previewable proof
-                                            let proofPath = null;
-                                            if (l.action === "paid" && data.payment_proof_path) proofPath = data.payment_proof_path;
-                                            if (l.action === "completed" && data.invoice_proof_path) proofPath = data.invoice_proof_path;
-
-                                            return (
-                                                <div key={l.log_id} className="flex items-start gap-2.5 text-xs">
-                                                    <div className="flex h-1.5 w-1.5 rounded-full bg-emerald-400 mt-1.5 shrink-0" />
-                                                    <div className="min-w-0 flex-1">
-                                                        <p className="text-slate-700">
-                                                            <span className="font-bold text-slate-800">{label}</span>
-                                                            <span className="text-slate-400 ml-1.5">oleh {l.by_name || "Sistem"}</span>
-                                                        </p>
-                                                        {l.note && <p className="text-slate-500 mt-0.5">{l.note}</p>}
-                                                        <div className="flex items-center gap-2 mt-0.5">
-                                                            <p className="text-[10px] text-slate-400">{dateStr}{timeStr ? `, ${timeStr}` : ""}</p>
-                                                            {proofPath && (
-                                                                <button
-                                                                    onClick={() => {
-                                                                        const ext = getExt(proofPath);
-                                                                        const src = assetUrl(proofPath);
-                                                                        if (isImageExt(ext)) setPreview({ kind: "image", name: l.action === "paid" ? "Bukti Pembayaran" : "Invoice", src, downloadUrl: src });
-                                                                        else if (isPdfExt(ext)) setPreview({ kind: "pdf", name: l.action === "paid" ? "Bukti Pembayaran" : "Invoice", src, downloadUrl: src });
-                                                                        else window.open(src, "_blank", "noopener");
-                                                                    }}
-                                                                    className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-100 transition">
-                                                                    <HiOutlineEye className="h-3 w-3" />
-                                                                    {l.action === "paid" ? "Lampiran" : "Invoice"}
-                                                                </button>
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
+                                    <div className="flex items-center justify-between mb-4">
+                                        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Riwayat</p>
+                                        <span className="text-[11px] text-slate-400">{logs.filter(l => l.action !== "skip_ga").length} langkah</span>
                                     </div>
+                                    <ol className="relative">
+                                        {(() => {
+                                            const LOG_META = {
+                                                created: { label: isReimburse ? "Reimburse diajukan" : "Pengajuan diajukan", icon: HiOutlinePaperAirplane, tone: "blue" },
+                                                approved_spv: { label: "Disetujui SPV Departemen", icon: HiOutlineCheck, tone: "green" },
+                                                approved_ga: { label: "Disetujui General Affair", icon: HiOutlineCheck, tone: "green" },
+                                                ga_filled: { label: "Data GA dilengkapi", icon: HiOutlineClipboardDocumentCheck, tone: "slate" },
+                                                approved_finance: { label: "Disetujui SPV Finance", icon: HiOutlineCheck, tone: "green" },
+                                                approved_bod: { label: "Disetujui Direktur", icon: HiOutlineCheck, tone: "green" },
+                                                paid: { label: isReimburse ? "Dibayar & diselesaikan" : "Dibayar", icon: HiOutlineBanknotes, tone: "cyan" },
+                                                update_payment: { label: "Info pembayaran diubah", icon: HiOutlinePencilSquare, tone: "slate" },
+                                                completed: { label: "Selesai", icon: HiOutlineFlag, tone: "done" },
+                                                rejected: { label: "Ditolak", icon: HiOutlineXMark, tone: "red" },
+                                                rejected_ga: { label: "Ditolak General Affair", icon: HiOutlineXMark, tone: "red" },
+                                                rejected_finance: { label: "Ditolak Finance", icon: HiOutlineXMark, tone: "red" },
+                                                rejected_payment: { label: "Pembayaran ditolak Staff Finance", icon: HiOutlineXMark, tone: "red" },
+                                                updated: { label: "Diperbarui", icon: HiOutlinePencilSquare, tone: "slate" },
+                                                corrected: { label: "Koreksi sistem", icon: HiOutlinePencilSquare, tone: "slate" },
+                                                deleted: { label: "Dihapus", icon: HiOutlineTrash, tone: "red" },
+                                            };
+                                            const TONE = {
+                                                blue: "bg-blue-100 text-blue-600", green: "bg-emerald-100 text-emerald-600", cyan: "bg-cyan-100 text-cyan-600",
+                                                red: "bg-rose-100 text-rose-600", slate: "bg-slate-100 text-slate-500", done: "bg-emerald-500 text-white",
+                                            };
+                                            const titleCase = (x) => String(x || "").toLowerCase().replace(/(?:^|\s)\S/g, c => c.toUpperCase());
+                                            // skip_ga digabung sebagai keterangan pada langkah sebelumnya (bukan langkah sendiri)
+                                            const items = [];
+                                            let afterReject = false;
+                                            for (const l of logs) {
+                                                if (l.action === "skip_ga" && items.length) { items[items.length - 1].skipGa = l.note; continue; }
+                                                const m = LOG_META[l.action] || { label: l.action, icon: HiOutlineCheck, tone: "slate" };
+                                                let label = m.label;
+                                                if (l.action === "updated" && afterReject) { label = "Diperbaiki & diajukan ulang"; afterReject = false; }
+                                                if (String(l.action).startsWith("rejected")) afterReject = true;
+                                                items.push({ ...l, meta: { ...m, label }, auto: /otomatis/i.test(l.note || "") });
+                                            }
+                                            return items.map((l, i) => {
+                                                const Icon = l.meta.icon;
+                                                const logDate = new Date(l.logged_at);
+                                                const ok = !Number.isNaN(logDate.getTime());
+                                                const dateStr = ok ? logDate.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "—";
+                                                const timeStr = ok ? logDate.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "";
+                                                const prevDay = i > 0 ? new Date(items[i - 1].logged_at).toDateString() : null;
+                                                const showDay = ok && logDate.toDateString() !== prevDay;
+                                                const isReject = l.meta.tone === "red";
+                                                const notes = String(l.note || "").split(" | ").map(x => x.trim()).filter(Boolean);
+
+                                                let proofPath = null;
+                                                if (l.action === "paid" && data.payment_proof_path) proofPath = data.payment_proof_path;
+                                                if (l.action === "completed" && data.invoice_proof_path) proofPath = data.invoice_proof_path;
+
+                                                return (
+                                                    <li key={l.log_id} className="relative">
+                                                        {showDay && (
+                                                            <div className="mb-2 ml-11 text-[10px] font-bold uppercase tracking-wider text-slate-400">{dateStr}</div>
+                                                        )}
+                                                        <div className="relative flex gap-3 pb-4">
+                                                            {i < items.length - 1 && <span className="absolute left-[15px] top-8 bottom-0 w-0.5 bg-slate-100" />}
+                                                            <span className={cn("relative z-[1] grid h-8 w-8 shrink-0 place-items-center rounded-full ring-4 ring-white", TONE[l.meta.tone])}>
+                                                                <Icon className="h-4 w-4" />
+                                                            </span>
+                                                            <div className={cn("min-w-0 flex-1 rounded-lg px-3 py-2", isReject ? "bg-rose-50/70 border border-rose-100" : "bg-slate-50/70 border border-slate-100")}>
+                                                                <div className="flex items-start justify-between gap-2">
+                                                                    <p className={cn("text-[13px] font-bold", isReject ? "text-rose-700" : "text-slate-800")}>{l.meta.label}</p>
+                                                                    <span className="shrink-0 text-[11px] tabular-nums text-slate-400">{timeStr}</span>
+                                                                </div>
+                                                                <p className="text-[11.5px] text-slate-500">
+                                                                    {l.auto ? "Otomatis oleh sistem" : <>oleh <span className="font-semibold text-slate-600">{titleCase(l.by_name) || "Sistem"}</span></>}
+                                                                </p>
+                                                                {notes.length > 0 && (
+                                                                    <div className="mt-1.5 space-y-0.5">
+                                                                        {notes.map((x, j) => (
+                                                                            <p key={j} className={cn("text-[12px] leading-snug", isReject ? "text-rose-700" : "text-slate-600")}>
+                                                                                {isReject && j === 0 ? <><span className="font-semibold">Alasan:</span> {x}</> : x}
+                                                                            </p>
+                                                                        ))}
+                                                                    </div>
+                                                                )}
+                                                                {(l.skipGa || l.auto || proofPath) && (
+                                                                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                                                        {l.skipGa && (
+                                                                            <span title={l.skipGa} className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700">
+                                                                                <HiOutlineForward className="h-3 w-3" /> Lewati GA
+                                                                            </span>
+                                                                        )}
+                                                                        {l.auto && (
+                                                                            <span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10.5px] font-semibold text-slate-500">Otomatis</span>
+                                                                        )}
+                                                                        {proofPath && (
+                                                                            <button
+                                                                                onClick={() => {
+                                                                                    const ext = getExt(proofPath);
+                                                                                    const src = assetUrl(proofPath);
+                                                                                    if (isImageExt(ext)) setPreview({ kind: "image", name: l.action === "paid" ? "Bukti Pembayaran" : "Invoice", src, downloadUrl: src });
+                                                                                    else if (isPdfExt(ext)) setPreview({ kind: "pdf", name: l.action === "paid" ? "Bukti Pembayaran" : "Invoice", src, downloadUrl: src });
+                                                                                    else window.open(src, "_blank", "noopener");
+                                                                                }}
+                                                                                className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700 hover:bg-emerald-100 transition">
+                                                                                <HiOutlineEye className="h-3 w-3" />
+                                                                                {l.action === "paid" ? "Bukti bayar" : "Invoice"}
+                                                                            </button>
+                                                                        )}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    </li>
+                                                );
+                                            });
+                                        })()}
+                                    </ol>
                                 </div>
                             )}
 
