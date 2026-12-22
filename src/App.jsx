@@ -80,6 +80,7 @@ import AbsensiManajemen from "./pages/absensi-ikm/components/AbsensiManajemen";
 import LinenTransactionLayout from "./pages/linen-transaction";
 import LinenTransaction from "./pages/linen-transaction/components/LinenTransaction";
 import LinenTransactionKomersil from "./pages/linen-transaction/components/LinenTransactionKomersil";
+import KurangKirimLinen from "./pages/linen-transaction/components/KurangKirimLinen";
 import BastLinenSewa from "./pages/linen-transaction/components/BastLinenSewa";
 import KaryawanIKM from "./pages/karyawan-ikm";
 import KaryawanIKMDetail from "./pages/karyawan-ikm/[id]";
@@ -523,7 +524,11 @@ export default function App() {
           }
         >
           <Route path="/serah-terima-linen" element={<LinenTransaction />} />
+          <Route path="/serah-terima-linen/:id/edit" element={<LinenTransaction />} />
+          <Route path="/serah-terima-linen/tambah" element={<LinenTransaction />} />
           <Route path="/serah-terima-linen/komersil" element={<LinenTransactionKomersil />} />
+          <Route path="/serah-terima-linen/komersil/:id/edit" element={<LinenTransactionKomersil />} />
+          <Route path="/serah-terima-linen/kurang-kirim" element={<KurangKirimLinen />} />
           <Route path="/serah-terima-linen/bast" element={<BastLinenSewa />} />
         </Route>
 

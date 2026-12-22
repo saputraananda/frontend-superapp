@@ -6,6 +6,7 @@ import {
   HiOutlineBuildingOffice2,
   HiOutlineBriefcase,
   HiOutlineClipboardDocumentList,
+  HiOutlineTruck,
   HiOutlineXMark,
 } from "react-icons/hi2";
 
@@ -35,12 +36,19 @@ const MENU_ITEMS = [
     label: "Serah Terima Linen",
     description: "Penerimaan & pengiriman linen RS",
     end: true,
+    alsoActive: /^\/serah-terima-linen\/(\d+\/edit|tambah)$/,
   },
   {
     to: "/serah-terima-linen/komersil",
     icon: HiOutlineBriefcase,
     label: "Serah Terima Komersil",
     description: "Penerimaan & pengiriman linen komersil",
+  },
+  {
+    to: "/serah-terima-linen/kurang-kirim",
+    icon: HiOutlineTruck,
+    label: "Kurang Kirim Linen",
+    description: "Surat jalan pengiriman susulan",
   },
   {
     to: "/serah-terima-linen/bast",
@@ -50,27 +58,30 @@ const MENU_ITEMS = [
   },
 ];
 
-function NavItem({ to, icon: Icon, label, description, end, onClose, collapsed }) {
+function NavItem({ to, icon: Icon, label, description, end, alsoActive, onClose, collapsed }) {
+  const { pathname } = useLocation();
+  const forceActive = !!alsoActive?.test(pathname);
   return (
     <NavLink
       to={to}
       end={end}
       onClick={onClose}
       title={collapsed ? label : undefined}
-      className={({ isActive }) =>
-        cn(
+      className={({ isActive: navActive }) => {
+        const isActive = navActive || forceActive;
+        return cn(
           "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-all",
           collapsed && "justify-center px-2",
           isActive ? "text-white shadow-md" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
-        )
-      }
-      style={({ isActive }) =>
-        isActive
+        );
+      }}
+      style={({ isActive: navActive }) =>
+        navActive || forceActive
           ? { backgroundColor: THEME.secondary, boxShadow: `0 4px 14px ${THEME.secondary}55` }
           : undefined
       }
     >
-      {({ isActive }) => (
+      {({ isActive: navActive }) => { const isActive = navActive || forceActive; return (
         <>
           <div
             className={cn(
@@ -96,7 +107,7 @@ function NavItem({ to, icon: Icon, label, description, end, onClose, collapsed }
             </div>
           )}
         </>
-      )}
+      ); }}
     </NavLink>
   );
 }
