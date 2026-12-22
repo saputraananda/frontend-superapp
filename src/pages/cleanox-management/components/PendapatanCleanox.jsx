@@ -15,6 +15,7 @@ import CleanoxDashboardFilterBar from "./dashboard/CleanoxDashboardFilterBar";
 import CleanoxByWaschenTab from "./dashboard/CleanoxByWaschenTab";
 import { PhotoThumb, PaymentProofViewerModal } from "./PaymentProofViewer";
 import CompensationBadge from "./CompensationBadge";
+import BackdatePaymentSettingCard from "./BackdatePaymentSettingCard";
 import PaymentStatusBadge from "./PaymentStatusBadge";
 import {
 	buildPendapatanParams,
@@ -164,6 +165,9 @@ export default function PendapatanCleanox() {
 	const [lunasRows, setLunasRows] = useState([]);
 	const [lunasLoading, setLunasLoading] = useState(true);
 	const [photoViewer, setPhotoViewer] = useState(null);
+	const [backdateSetting, setBackdateSetting] = useState({ enabled: false, updated_by_name: null, updated_at: null });
+	const [backdateLoading, setBackdateLoading] = useState(true);
+	const [backdateSaving, setBackdateSaving] = useState(false);
 
 	// Waschen State
 	const [{ data: waschenData, loading: waschenLoading, error: waschenError }, dispatchWaschen] =
@@ -176,6 +180,28 @@ export default function PendapatanCleanox() {
 	useEffect(() => {
 		document.title = "Pendapatan Cleanox | Alora Group Indonesia";
 	}, []);
+
+	useEffect(() => {
+		api("/cleanox/pendapatan/pengaturan-backdate")
+			.then(setBackdateSetting)
+			.catch(() => {})
+			.finally(() => setBackdateLoading(false));
+	}, []);
+
+	const handleToggleBackdate = async () => {
+		setBackdateSaving(true);
+		try {
+			await api("/cleanox/pendapatan/pengaturan-backdate", {
+				method: "PUT",
+				body: JSON.stringify({ enabled: !backdateSetting.enabled }),
+			});
+			setBackdateSetting(await api("/cleanox/pendapatan/pengaturan-backdate"));
+		} catch (err) {
+			alert("Gagal menyimpan pengaturan: " + (err.message || "unknown"));
+		} finally {
+			setBackdateSaving(false);
+		}
+	};
 
 	const outletsKey = filters.serviceMode || "all";
 
@@ -436,6 +462,15 @@ export default function PendapatanCleanox() {
 						</button>
 					)}
 				</div>
+			</div>
+
+			<div className="px-4 sm:px-6">
+				<BackdatePaymentSettingCard
+					setting={backdateSetting}
+					loading={backdateLoading}
+					saving={backdateSaving}
+					onToggle={handleToggleBackdate}
+				/>
 			</div>
 
 			{/* Filter Bar */}
