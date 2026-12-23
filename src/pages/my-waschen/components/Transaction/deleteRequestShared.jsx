@@ -10,9 +10,31 @@ import {
 } from "react-icons/hi2";
 import { api } from "../../../../lib/api";
 import { PhotoViewerModal } from "../HRIS/hrisShared";
+import { INPUT_COMPACT } from "../CutoffPeriodFilter";
 
 export function cn(...classes) {
   return classes.filter(Boolean).join(" ");
+}
+
+/** Filter outlet untuk tab pengajuan (Refund / Delete / Hapus Pelunasan). value = id outlet ("" = semua). */
+export function OutletFilterSelect({ outlets = [], value, onChange, className }) {
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={cn(INPUT_COMPACT, className)}
+    >
+      <option value="">Semua Outlet</option>
+      {outlets.map((o) => (
+        <option key={o.id} value={o.id}>{o.full_name || o.name}</option>
+      ))}
+    </select>
+  );
+}
+
+/** Cocokkan baris pengajuan dengan filter outlet (outletId dari backend). */
+export function matchOutlet(row, outletId) {
+  return !outletId || String(row.outletId ?? "") === String(outletId);
 }
 
 export function fmtIDR(v) {

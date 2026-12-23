@@ -11,6 +11,8 @@ export default function StatsCards({ companyId }) {
         target_bulanan: 0,
         percentage: 0,
         sales_growth: 0,
+        topup_sales: 0,
+        cleanox_cut: 0,
     });
 
     const [customerData, setCustomerData] = useState({
@@ -87,6 +89,8 @@ export default function StatsCards({ companyId }) {
                         target_bulanan: res.data.target_bulanan || 0,
                         percentage: res.data.percentage || 0,
                         sales_growth: res.data.sales_growth || 0,
+                        topup_sales: res.data.topup_sales || 0,
+                        cleanox_cut: res.data.cleanox_cut || 0,
                     });
                 }
             } catch (error) {

@@ -115,7 +115,7 @@ const grandTotalRupiahStyle = () => ({
 const cell = (v, s) => ({ v, t: typeof v === "number" ? "n" : "s", s });
 const empty = (s) => ({ v: "", t: "s", s });
 
-function fmtDate(v) {
+export function fmtDate(v) {
   if (!v) return "-";
   const d = new Date(
     typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? `${v.slice(0, 10)}T00:00:00` : v
@@ -145,7 +145,7 @@ const TYPE_LABEL = {
   pinjaman: "Pinjaman",
 };
 
-function toTitleCase(str) {
+export function toTitleCase(str) {
   if (!str) return "-";
   return String(str)
     .toLowerCase()
@@ -523,17 +523,58 @@ export function exportKasbonCleanoxExcel({
   XLSXStyle.utils.book_append_sheet(wb, ws2, "Rekapitulasi Harian");
   XLSXStyle.utils.book_append_sheet(wb, ws3, "Ringkasan Karyawan");
 
-  const buf = XLSXStyle.write(wb, { bookType: "xlsx", type: "array", cellStyles: true });
-  const blob = new Blob([buf], {
+  downloadWorkbook(wb, "rekap_kasbon_pinjaman_cleanox");
+}
+
+export function toUsedPercent(row) {
+  return row.limit > 0 ? Math.round(((row.kasbon + row.pinjaman) / row.limit) * 100) : null;
+}
+
+export function exportSaldoKasbonCleanoxExcel({ rows, cutoffStart, cutoffEnd }) {
+  const headers = ["No", "Karyawan", "Kode", "Limit", "Pinjaman", "Kasbon", "%", "Saldo Sisa", "Keterangan"];
+  const fullRow = (value, style) => [cell(value, style), ...Array(headers.length - 1).fill(empty(style))];
+  const sheetData = [
+    fullRow("SALDO KASBON & PINJAMAN KARYAWAN CLEANOX", titleStyle),
+    fullRow(`Periode : ${fmtDate(cutoffStart)} s.d. ${fmtDate(cutoffEnd)}`, metaStyle),
+    headers.map((header) => cell(header, headerStyle)),
+    ...rows.map((row, index) => {
+      const isAlt = index % 2 === 1;
+      const percent = toUsedPercent(row);
+      const rupiah = (value) => cell(value, makeRupiahStyle(isAlt));
+      return [
+        cell(index + 1, makeCellStyle(isAlt, "center")),
+        cell(toTitleCase(row.employee_name), makeCellStyle(isAlt)),
+        cell(row.employee_code || "-", makeCellStyle(isAlt)),
+        rupiah(row.limit),
+        rupiah(row.pinjaman),
+        rupiah(row.kasbon),
+        cell(percent === null ? "-" : `${percent}%`, makeCellStyle(isAlt, "center")),
+        rupiah(row.sisa),
+        cell(row.hasSalary ? "" : "Gaji belum diisi", makeCellStyle(isAlt)),
+      ];
+    }),
+  ];
+
+  const sheet = XLSXStyle.utils.aoa_to_sheet(sheetData);
+  sheet["!merges"] = [0, 1].map((r) => ({ s: { r, c: 0 }, e: { r, c: headers.length - 1 } }));
+  sheet["!cols"] = [36, 180, 90, 110, 110, 110, 50, 110, 120].map((wpx) => ({ wpx }));
+  const workbook = XLSXStyle.utils.book_new();
+  XLSXStyle.utils.book_append_sheet(workbook, sheet, "Saldo Karyawan");
+  downloadWorkbook(workbook, "saldo_kasbon_cleanox");
+}
+
+function downloadWorkbook(workbook, filePrefix) {
+  const buffer = XLSXStyle.write(workbook, { bookType: "xlsx", type: "array", cellStyles: true });
+  const blob = new Blob([buffer], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
+  const anchor = document.createElement("a");
   const dateStr = new Date().toISOString().slice(0, 10).replaceAll("-", "");
-  a.href = url;
-  a.download = `rekap_kasbon_pinjaman_cleanox_${dateStr}.xlsx`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
+  anchor.href = url;
+  anchor.download = `${filePrefix}_${dateStr}.xlsx`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
   URL.revokeObjectURL(url);
 }

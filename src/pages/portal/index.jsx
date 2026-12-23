@@ -32,6 +32,9 @@ const PORTAL_PALETTE_STYLE = {
   "--p-ink": "#172B4D",
 };
 
+// Kartu "Notulensi & Daily Report" disembunyikan sementara. Ubah ke true untuk menampilkan lagi.
+const SHOW_NOTULENSI = false;
+
 export default function Portal({ user, onLogout }) {
   const [apps, setApps] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -120,7 +123,7 @@ export default function Portal({ user, onLogout }) {
         <div className="soft-card"><AppShortcutsCard /></div>
 
         {/* Tasks Section — full width, dibagi 2 (disembunyikan untuk role employee) */}
-        {!isEmployeeRole && (
+        {SHOW_NOTULENSI && !isEmployeeRole && (
           <div className="grid grid-cols-1 gap-6">
             <div className="soft-card"><DailyTasksCard /></div>
           </div>

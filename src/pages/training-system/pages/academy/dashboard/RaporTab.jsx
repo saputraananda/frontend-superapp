@@ -108,7 +108,7 @@ export default function RaporTab({ showToast }) {
   return (
     <div className="space-y-6">
       <InfoNote>
-        Rapor dihitung dari data training, OJT, dan skill matrix karyawan Waschen. Daftar berisi karyawan yang sudah punya data Academy. Posisi yang bisa adalah
+        Rapor dihitung dari data training, OJT, dan skill matrix karyawan Waschen, Cleanox, dan IKM. Daftar berisi karyawan yang sudah punya data Academy. Posisi yang bisa adalah
         posisi skill matrix dengan 3 bintang ke atas, dan nilai sikap adalah rata-rata semua penilaian sikap (skill matrix dan mentor).
       </InfoNote>
 

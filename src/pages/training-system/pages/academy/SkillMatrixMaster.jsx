@@ -2,7 +2,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { HiOutlinePlus, HiOutlineStar, HiOutlineTrash } from "react-icons/hi2";
 import { api } from "../../../../lib/api";
 import { cardCls, cn, ghostBtnCls, iconBtnCls, inputCls, primaryBtnCls, useToast } from "./helpers";
+import PositionPeople from "./PositionPeople";
 import { PageShell, Spinner, StatusBadge } from "./ui";
+
+// id = company_id di data karyawan. Posisi Waschen terhubung ke Bagian; Cleanox dan IKM memakai daftar karyawan pilihan admin.
+const WASCHEN_ID = 5;
+const COMPANIES = [
+  { id: 5, name: "Waschen" },
+  { id: 3, name: "Cleanox" },
+  { id: 2, name: "IKM" },
+];
+const companyName = (id) => COMPANIES.find((c) => c.id === id)?.name ?? "-";
 
 export default function SkillMatrixMaster() {
   const { toast, showToast } = useToast();
@@ -13,8 +23,9 @@ export default function SkillMatrixMaster() {
   const [categories, setCategories] = useState([]);
   const [positionName, setPositionName] = useState("");
   const [roleKey, setRoleKey] = useState("");
+  const [companyId, setCompanyId] = useState(WASCHEN_ID);
   const [roles, setRoles] = useState([]);
-  const [sources, setSources] = useState({ topics: [], criteria: [] });
+  const [sources, setSources] = useState({ topics: [], criteria: [], topic_indicators: [], sikap_indicators: [] });
   const [saving, setSaving] = useState(false);
 
   const withKeys = useCallback(
@@ -23,7 +34,8 @@ export default function SkillMatrixMaster() {
         ...c,
         _key: nextKey.current++,
         weight: Number(c.weight),
-        indicators: c.indicators.map((i) => ({ ...i, _key: nextKey.current++ })),
+        // Indikator dipilih dari master: simpan id master-nya saja.
+        indicator_ids: c.indicators.map((i) => i.topic_indicator_id ?? i.sikap_indicator_id).filter(Boolean),
       })),
     [],
   );
@@ -63,7 +75,7 @@ export default function SkillMatrixMaster() {
     try {
       const res = await api("/academy/skill/positions", {
         method: "POST",
-        body: JSON.stringify({ name: positionName, role_key: roleKey }),
+        body: JSON.stringify({ name: positionName, company_id: companyId, role_key: companyId === WASCHEN_ID ? roleKey : "" }),
       });
       setPositionName("");
       setRoleKey("");
@@ -104,8 +116,6 @@ export default function SkillMatrixMaster() {
 
   const patchCategory = (key, fields) =>
     setCategories((prev) => prev.map((c) => (c._key === key ? { ...c, ...fields } : c)));
-  const patchIndicators = (key, update) =>
-    setCategories((prev) => prev.map((c) => (c._key === key ? { ...c, indicators: update(c.indicators) } : c)));
   const addCategory = () =>
     setCategories((prev) => [
       ...prev,
@@ -116,7 +126,7 @@ export default function SkillMatrixMaster() {
         sikap_criterion_id: null,
         name: "",
         weight: "",
-        indicators: [{ _key: nextKey.current++, name: "" }],
+        indicator_ids: [],
       },
     ]);
 
@@ -131,14 +141,29 @@ export default function SkillMatrixMaster() {
     }
     return [...groups];
   };
-  const changeKind = (key, kind) => patchCategory(key, { kind, topic_id: null, sikap_criterion_id: null });
+  // Ganti jenis, topik, atau kriteria mengosongkan indikator terpilih: indikator milik topik/kriteria yang lama.
+  const changeKind = (key, kind) => patchCategory(key, { kind, topic_id: null, sikap_criterion_id: null, indicator_ids: [] });
+  const masterIndicators = (category) =>
+    category.kind === "SIKAP"
+      ? sources.sikap_indicators.filter((i) => i.criterion_id === category.sikap_criterion_id)
+      : sources.topic_indicators.filter((i) => i.topic_id === category.topic_id);
 
   const save = async () => {
+    if (categories.some((c) => c.indicator_ids.some((id) => !id))) {
+      showToast("Pilih indikator di tiap baris atau hapus barisnya", "error");
+      return;
+    }
     setSaving(true);
     try {
       const res = await api(`/academy/skill/positions/${selected.id}/structure`, {
         method: "PUT",
-        body: JSON.stringify({ categories }),
+        body: JSON.stringify({
+          // Indikator yang sudah dinonaktifkan di master tidak ikut terkirim.
+          categories: categories.map(({ indicator_ids, ...c }) => {
+            const valid = new Set(masterIndicators(c).map((i) => i.id));
+            return { ...c, indicators: indicator_ids.filter((id) => valid.has(id)).map((indicator_id) => ({ indicator_id })) };
+          }),
+        }),
       });
       showToast(res.message);
       const data = await load();
@@ -176,16 +201,25 @@ export default function SkillMatrixMaster() {
                   <HiOutlinePlus className="h-4 w-4" />
                 </button>
               </div>
-              <select value={roleKey} onChange={(e) => setRoleKey(e.target.value)} aria-label="Bagian karyawan" className={inputCls}>
-                <option value="">Tidak terhubung ke bagian</option>
-                {roles
-                  .filter((r) => !positions.some((p) => p.role_key === r))
-                  .map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
+              <select value={companyId} onChange={(e) => setCompanyId(Number(e.target.value))} aria-label="Perusahaan posisi" className={inputCls}>
+                {COMPANIES.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
               </select>
+              {companyId === WASCHEN_ID && (
+                <select value={roleKey} onChange={(e) => setRoleKey(e.target.value)} aria-label="Bagian karyawan" className={inputCls}>
+                  <option value="">Tidak terhubung ke bagian</option>
+                  {roles
+                    .filter((r) => !positions.some((p) => p.role_key === r))
+                    .map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                </select>
+              )}
             </form>
             <ul className="space-y-1">
               {positions.map((position) => (
@@ -201,7 +235,9 @@ export default function SkillMatrixMaster() {
                     )}
                   >
                     {position.name}
-                    <span className="font-medium text-slate-400">{position.categories.length} kategori</span>
+                    <span className="font-medium text-slate-400">
+                      {companyName(position.company_id)} · {position.categories.length} kategori
+                    </span>
                   </button>
                 </li>
               ))}
@@ -221,17 +257,21 @@ export default function SkillMatrixMaster() {
                 </button>
               </div>
 
-              <label className="flex flex-col gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 sm:max-w-xs">
-                Terhubung ke bagian
-                <select value={selected.role_key ?? ""} onChange={(e) => changeRole(e.target.value)} className={inputCls}>
-                  <option value="">Tidak terhubung (LO melihat semua nama)</option>
-                  {roleOptions(selected.role_key).map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {selected.company_id === WASCHEN_ID ? (
+                <label className="flex flex-col gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 sm:max-w-xs">
+                  Terhubung ke bagian
+                  <select value={selected.role_key ?? ""} onChange={(e) => changeRole(e.target.value)} className={inputCls}>
+                    <option value="">Tidak terhubung (LO melihat semua nama)</option>
+                    {roleOptions(selected.role_key).map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <PositionPeople position={selected} onSaved={load} showToast={showToast} />
+              )}
 
               {categories.map((category) => (
                 <div key={category._key} className="space-y-3 rounded-xl border border-slate-200 p-3">
@@ -253,7 +293,7 @@ export default function SkillMatrixMaster() {
                         <select
                           value={category.sikap_criterion_id ?? ""}
                           onChange={(e) =>
-                            patchCategory(category._key, { sikap_criterion_id: e.target.value ? Number(e.target.value) : null })
+                            patchCategory(category._key, { sikap_criterion_id: e.target.value ? Number(e.target.value) : null, indicator_ids: [] })
                           }
                           aria-label="Kriteria sikap"
                           className={inputCls}
@@ -270,7 +310,7 @@ export default function SkillMatrixMaster() {
                       ) : (
                         <select
                           value={category.topic_id ?? ""}
-                          onChange={(e) => patchCategory(category._key, { topic_id: e.target.value ? Number(e.target.value) : null })}
+                          onChange={(e) => patchCategory(category._key, { topic_id: e.target.value ? Number(e.target.value) : null, indicator_ids: [] })}
                           aria-label="Topik"
                           className={inputCls}
                         >
@@ -309,25 +349,31 @@ export default function SkillMatrixMaster() {
                     </button>
                   </div>
                   <div className="space-y-2 pl-3">
-                    {category.indicators.map((indicator) => (
-                      <div key={indicator._key} className="flex items-center gap-2">
-                        <input
-                          value={indicator.name}
+                    {category.indicator_ids.map((indicatorId, index) => (
+                      <div key={index} className="flex items-center gap-2">
+                        <select
+                          value={indicatorId ?? ""}
                           onChange={(e) =>
-                            patchIndicators(category._key, (rows) =>
-                              rows.map((r) => (r._key === indicator._key ? { ...r, name: e.target.value } : r)),
-                            )
+                            patchCategory(category._key, {
+                              indicator_ids: category.indicator_ids.map((v, i) => (i === index ? (e.target.value ? Number(e.target.value) : null) : v)),
+                            })
                           }
-                          placeholder="Nama indikator"
-                          aria-label="Nama indikator"
+                          aria-label="Indikator"
                           className={inputCls}
-                        />
+                        >
+                          <option value="">Pilih indikator</option>
+                          {masterIndicators(category)
+                            .filter((i) => i.id === indicatorId || !category.indicator_ids.includes(i.id))
+                            .map((i) => (
+                              <option key={i.id} value={i.id}>
+                                {i.indicator_text}
+                              </option>
+                            ))}
+                        </select>
                         <button
                           type="button"
-                          onClick={() =>
-                            patchIndicators(category._key, (rows) => rows.filter((r) => r._key !== indicator._key))
-                          }
-                          aria-label={`Hapus indikator ${indicator.name}`}
+                          onClick={() => patchCategory(category._key, { indicator_ids: category.indicator_ids.filter((_, i) => i !== index) })}
+                          aria-label="Hapus indikator"
                           className={iconBtnCls}
                         >
                           <HiOutlineTrash className="h-4 w-4" />
@@ -336,9 +382,8 @@ export default function SkillMatrixMaster() {
                     ))}
                     <button
                       type="button"
-                      onClick={() =>
-                        patchIndicators(category._key, (rows) => [...rows, { _key: nextKey.current++, name: "" }])
-                      }
+                      onClick={() => patchCategory(category._key, { indicator_ids: [...category.indicator_ids, null] })}
+                      disabled={!category.topic_id && !category.sikap_criterion_id}
                       className={ghostBtnCls}
                     >
                       <HiOutlinePlus className="h-3.5 w-3.5" /> Indikator

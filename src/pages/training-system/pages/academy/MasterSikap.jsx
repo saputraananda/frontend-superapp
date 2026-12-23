@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { HiOutlineHandThumbUp, HiOutlinePlus } from "react-icons/hi2";
 import { api } from "../../../../lib/api";
 import { cardCls, cn, ghostBtnCls, inputCls, primaryBtnCls, useToast } from "./helpers";
+import IndicatorPanel from "./IndicatorPanel";
 import { PageShell, Spinner, StatusBadge } from "./ui";
 
 export default function MasterSikap() {
@@ -11,6 +12,7 @@ export default function MasterSikap() {
   const [version, setVersion] = useState(0);
   const [name, setName] = useState("");
   const [editing, setEditing] = useState(null);
+  const [openId, setOpenId] = useState(null);
 
   useEffect(() => {
     api("/academy/sikap-criteria")
@@ -40,14 +42,14 @@ export default function MasterSikap() {
   };
 
   const remove = (row) => {
-    if (window.confirm(`Hapus kriteria sikap "${row.name}"?`)) send(`/academy/sikap-criteria/${row.id}`, "DELETE");
+    if (window.confirm(`Hapus kategori sikap "${row.name}"?`)) send(`/academy/sikap-criteria/${row.id}`, "DELETE");
   };
 
   return (
     <PageShell
       icon={HiOutlineHandThumbUp}
       title="Master Sikap"
-      subtitle="Daftar kriteria sikap yang dipilih saat penilaian sikap"
+      subtitle="Kategori sikap beserta indikatornya. Tiap indikator punya uraian nilai 1 sampai 4"
       toast={toast}
     >
       <form onSubmit={add} className={cn(cardCls, "grid gap-3 md:grid-cols-[1fr_auto]")}>
@@ -55,8 +57,8 @@ export default function MasterSikap() {
           value={name}
           onChange={(e) => setName(e.target.value)}
           maxLength={200}
-          placeholder="Nama kriteria sikap, misalnya Teliti dan detail"
-          aria-label="Nama kriteria sikap"
+          placeholder="Nama kategori sikap, misalnya Ketelitian"
+          aria-label="Nama kategori sikap"
           className={inputCls}
         />
         <button type="submit" disabled={!name.trim()} className={primaryBtnCls}>
@@ -69,7 +71,8 @@ export default function MasterSikap() {
           <table className="w-full border-collapse text-left text-sm text-slate-500">
             <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-bold uppercase tracking-wider text-slate-400">
               <tr>
-                <th className="px-6 py-4">Kriteria sikap</th>
+                <th className="px-6 py-4">Kategori sikap</th>
+                <th className="px-6 py-4 text-center">Indikator</th>
                 <th className="px-6 py-4 text-center">Status</th>
                 <th className="px-6 py-4 text-center">Aksi</th>
               </tr>
@@ -77,19 +80,20 @@ export default function MasterSikap() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={3} className="px-6 py-10">
+                  <td colSpan={4} className="px-6 py-10">
                     <Spinner />
                   </td>
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="px-6 py-10 text-center text-xs text-slate-400">
-                    Belum ada kriteria sikap
+                  <td colSpan={4} className="px-6 py-10 text-center text-xs text-slate-400">
+                    Belum ada kategori sikap
                   </td>
                 </tr>
               ) : (
                 rows.map((row) => (
-                  <tr key={row.id} className="transition hover:bg-slate-50/50">
+                  <Fragment key={row.id}>
+                  <tr className="transition hover:bg-slate-50/50">
                     <td className="px-6 py-4">
                       {editing?.id === row.id ? (
                         <form onSubmit={saveName} className="flex gap-2">
@@ -97,7 +101,7 @@ export default function MasterSikap() {
                             value={editing.name}
                             onChange={(e) => setEditing({ ...editing, name: e.target.value })}
                             maxLength={200}
-                            aria-label="Nama kriteria sikap"
+                            aria-label="Nama kategori sikap"
                             className={inputCls}
                           />
                           <button type="submit" disabled={!editing.name.trim()} className={primaryBtnCls}>
@@ -111,11 +115,15 @@ export default function MasterSikap() {
                         <span className="font-bold text-slate-800">{row.name}</span>
                       )}
                     </td>
+                    <td className="px-6 py-4 text-center">{row.indicators.filter((i) => i.is_active).length}</td>
                     <td className="px-6 py-4 text-center">
                       <StatusBadge active={row.is_active} />
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex justify-center gap-2">
+                        <button type="button" onClick={() => setOpenId(openId === row.id ? null : row.id)} className={ghostBtnCls}>
+                          {openId === row.id ? "Tutup indikator" : "Indikator"}
+                        </button>
                         <button type="button" onClick={() => setEditing({ id: row.id, name: row.name })} className={ghostBtnCls}>
                           Ubah nama
                         </button>
@@ -132,6 +140,20 @@ export default function MasterSikap() {
                       </div>
                     </td>
                   </tr>
+                  {openId === row.id && (
+                    <tr>
+                      <td colSpan={4} className="p-0">
+                        <IndicatorPanel
+                          indicators={row.indicators}
+                          createPath={`/academy/sikap-criteria/${row.id}/indicators`}
+                          itemPath={(id) => `/academy/sikap-indicators/${id}`}
+                          send={send}
+                          withLevels
+                        />
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 ))
               )}
             </tbody>

@@ -5,7 +5,7 @@ const INPUT_DEFAULT =
   "mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 outline-none focus:border-[#5f1340]/40 focus:ring-2 focus:ring-[#5f1340]/10";
 const INPUT_HERO =
   "mt-1 block w-full rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold text-white outline-none backdrop-blur-sm [color-scheme:dark] focus:ring-2 focus:ring-white/30";
-const INPUT_COMPACT =
+export const INPUT_COMPACT =
   "w-full min-w-0 rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 text-xs font-semibold text-slate-700 outline-none focus:border-[#5f1340]/40";
 function TodayCheck({ cutoff, hero = false }) {
   const on = !!cutoff.todayOnly;
@@ -46,6 +46,8 @@ export default function CutoffPeriodFilter({
   years: yearsProp,
   /** Centang cepat: rentang tanggal jadi hari ini. */
   showToday = false,
+  /** Varian compact: kontrol tambahan di awal baris yang sama (mis. filter outlet). */
+  leading = null,
 }) {
   const {
     isCustomDate,
@@ -80,7 +82,8 @@ export default function CutoffPeriodFilter({
   if (isCompact) {
     return (
       <div className={cn("flex flex-col gap-2 min-w-0", className)}>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 min-w-0">
+        <div className={cn("grid grid-cols-2 gap-2 min-w-0", leading ? "sm:grid-cols-4" : "sm:grid-cols-3")}>
+          {leading && <div className="col-span-2 sm:col-span-1 min-w-0">{leading}</div>}
           {allowAll ? (
             <select
               value={showAll ? "all" : selectedYear}

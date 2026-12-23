@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   HiOutlineFunnel, HiOutlineXMark,
   HiOutlineChevronLeft, HiOutlineChevronRight,
@@ -7,7 +8,9 @@ import {
   HiOutlineExclamationTriangle, HiOutlineCheckCircle, HiOutlineDocumentText,
   HiOutlinePencilSquare, HiOutlineTrash, HiOutlinePlus, HiOutlineClock,
   HiOutlineUser, HiOutlineArrowDownTray, HiOutlineChevronDown,
-  HiOutlineTruck, HiOutlinePrinter, HiOutlineLink, HiOutlineInformationCircle
+  HiOutlineTruck, HiOutlinePrinter, HiOutlineLink, HiOutlineInformationCircle,
+  HiOutlineArrowLeft, HiOutlineClipboardDocumentList, HiOutlineTableCells, HiOutlineListBullet,
+  HiOutlineArrowsRightLeft, HiOutlineArrowUturnLeft, HiOutlineArrowUturnRight
 } from "react-icons/hi2";
 import { api, BASE_URL } from "../../../lib/api";
 import { exportSerahTerimaLinenExcel } from "../utils/exportSerahTerimaLinenExcel";
@@ -16,6 +19,7 @@ import exportSuratJalanKurangKirimKomersil from "../utils/exportSerahTerimaLinen
 import EmployeeSearchSelect from "./EmployeeSearchSelect";
 import KurangKirimDraftCard, { KurangKirimDraftBadge } from "./KurangKirimDraftCard";
 import HospitalSearchSelect from "./HospitalSearchSelect";
+import ExcelItemGrid from "./ExcelItemGrid";
 import { signatureUrl } from "../utils/serahTerimaLinenExportData";
 
 function cn(...c) { return c.filter(Boolean).join(" "); }
@@ -334,7 +338,7 @@ const renderSignatureStatus = (sigPath) => {
 };
 
 // ─── Transaction Edit / Create Modal (React Portal) ───────────────────────────
-function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSuccess }) {
+function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSuccess, asPage = false }) {
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -397,9 +401,22 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
   const [sigAssistantDelivery, setSigAssistantDelivery] = useState(null);
 
   // Accordion / Collapsible Section States (Default closed)
-  const [showItemDetails, setShowItemDetails] = useState(false);
-  const [showAuditLogs, setShowAuditLogs] = useState(false);
-  const [showSignatures, setShowSignatures] = useState(false);
+  // Tiap bagian sekarang punya tab sendiri, jadi selalu terbuka
+  const showAuditLogs = true;
+  const showSignatures = true;
+
+  // Tab Serah Terima Linen: tampilan Daftar / Excel, Cari & Ganti, Undo/Redo
+  const [itemView, setItemView] = useState(() => localStorage.getItem("lt_item_view") === "excel" ? "excel" : "list");
+  const changeItemView = (v) => { setItemView(v); localStorage.setItem("lt_item_view", v); };
+  const [frOpen, setFrOpen] = useState(false);
+  const [frFind, setFrFind] = useState("");
+  const [frReplace, setFrReplace] = useState("");
+  const [frCol, setFrCol] = useState("qty_kotor");
+  const [frMsg, setFrMsg] = useState("");
+  const undoRef = useRef([]);
+  const redoRef = useRef([]);
+  const undoBatchRef = useRef(false);
+  const [undoInfo, setUndoInfo] = useState({ u: 0, r: 0 });
 
   // Tab Navigation & Kurang Kirim Deliveries State
   const [activeTab, setActiveTab] = useState("info");
@@ -425,9 +442,8 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
     setKurangKirimDeliveries([]);
     setKurangKirimDraft(null);
     setSelectedDelivery(null);
-    setShowItemDetails(false);
-    setShowAuditLogs(false);
-    setShowSignatures(false);
+    setFrMsg("");
+    undoRef.current = []; redoRef.current = []; setUndoInfo({ u: 0, r: 0 });
     if (mode === "create") {
       setHospitalId("");
       setFormNumber("");
@@ -577,19 +593,126 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
 
   const selectedHospitalName = hospitals.find(h => Number(h.id) === Number(hospitalId))?.hospital_name || "-";
 
-  const handleDetailFieldChange = (index, field, value) => {
-    const updated = [...details];
-    updated[index][field] = value;
-    setDetails(updated);
+  // ── Undo / Redo (Ctrl+Z / Ctrl+Y) ─────────────────────────
+  const syncUndoInfo = () => setUndoInfo({ u: undoRef.current.length, r: redoRef.current.length });
+  // Simpan kondisi sebelum perubahan; satu aksi (ketik / tempel / ganti semua) = satu langkah undo
+  const pushUndo = () => {
+    if (undoBatchRef.current) return;
+    undoBatchRef.current = true;
+    queueMicrotask(() => { undoBatchRef.current = false; });
+    undoRef.current.push(details);
+    if (undoRef.current.length > 200) undoRef.current.shift();
+    redoRef.current = [];
+    syncUndoInfo();
   };
+  const doUndo = () => {
+    if (!undoRef.current.length) return;
+    redoRef.current.push(details);
+    setDetails(undoRef.current.pop());
+    syncUndoInfo();
+    setFrMsg("Perubahan dibatalkan (undo).");
+  };
+  const doRedo = () => {
+    if (!redoRef.current.length) return;
+    undoRef.current.push(details);
+    setDetails(redoRef.current.pop());
+    syncUndoInfo();
+    setFrMsg("Perubahan diulang (redo).");
+  };
+  const onItemsKeyDownCapture = (e) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const k = e.key.toLowerCase();
+    if (k === "z" && !e.shiftKey) { e.preventDefault(); doUndo(); }
+    else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); doRedo(); }
+  };
+
+  // Ubah sebagian kolom satu baris (aman dipanggil berkali-kali dalam satu aksi, mis. tempel)
+  const patchRow = (index, patch) => {
+    pushUndo();
+    setDetails((prev) => prev.map((row, i) => {
+      if (i !== index) return row;
+      const next = { ...row, ...patch };
+      if ("length_cm" in patch || "width_cm" in patch) {
+        next.area_m2 = next.length_cm !== null && next.length_cm !== undefined && next.width_cm !== null && next.width_cm !== undefined
+          ? Number(next.length_cm) * Number(next.width_cm) : null;
+      }
+      return next;
+    }));
+  };
+
+  const handleDetailFieldChange = (index, field, value) => patchRow(index, { [field]: value });
 
   const handleDetailRowUpdate = (index, updatedRow) => {
-    const updated = [...details];
-    updated[index] = updatedRow;
-    setDetails(updated);
+    pushUndo();
+    setDetails((prev) => prev.map((row, i) => (i === index ? updatedRow : row)));
   };
 
+  // Nilai dari grid Excel → field baris
+  const setGridCell = (_row, key, value, index) => {
+    const v = value === null || value === undefined ? "" : String(value);
+    if (key === "p") patchRow(index, { length_cm: v === "" ? null : Number(v) });
+    else if (key === "l") patchRow(index, { width_cm: v === "" ? null : Number(v) });
+    else if (key === "k") patchRow(index, { qty_kotor: v === "" ? "" : Number(v) });
+    else if (key === "b") patchRow(index, { qty_bersih: v === "" ? null : Number(v) });
+    else if (key === "n") patchRow(index, { notes: v });
+  };
+
+  const runReplace = () => {
+    const find = frFind.trim();
+    const repl = frReplace.trim();
+    let n = 0;
+    details.forEach((d, i) => {
+      if (frCol === "notes") {
+        const cur = d.notes || "";
+        if (find === "" ? cur === "" : cur.toLowerCase().includes(find.toLowerCase())) {
+          const next = find === "" ? repl : cur.split(new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi")).join(repl);
+          if (next !== cur) { patchRow(i, { notes: next }); n++; }
+        }
+        return;
+      }
+      const raw = d[frCol];
+      const cur = raw === null || raw === undefined || raw === "" ? "" : String(Number(raw));
+      const match = find === "" ? (cur === "" || cur === "0") : cur === String(Number(find));
+      if (!match) return;
+      if (repl !== "" && !(Number.isFinite(Number(repl)) && Number(repl) >= 0)) return;
+      patchRow(i, { [frCol]: repl === "" ? (frCol === "qty_bersih" ? null : "") : Math.round(Number(repl)) });
+      n++;
+    });
+    setFrMsg(n ? `${n} sel diganti.` : "Tidak ada sel yang cocok.");
+  };
+
+  const itemTotals = details.reduce((acc, d) => {
+    const k = Number(d.qty_kotor || 0);
+    const hasB = d.qty_bersih !== null && d.qty_bersih !== "" && d.qty_bersih !== undefined;
+    const b = hasB ? Number(d.qty_bersih) : 0;
+    acc.kotor += k;
+    acc.bersih += b;
+    if (hasB) acc.selisih += k - b;
+    return acc;
+  }, { kotor: 0, bersih: 0, selisih: 0 });
+  const fmtSel = (v) => (v > 0 ? `-${v}` : v < 0 ? `+${Math.abs(v)}` : "0");
+  const selOf = (d) => (d.qty_bersih !== null && d.qty_bersih !== "" && d.qty_bersih !== undefined ? Number(d.qty_kotor || 0) - Number(d.qty_bersih) : null);
+  const selCls = (v) => (v === null ? "text-slate-300" : v > 0 ? "text-rose-600" : v < 0 ? "text-blue-600" : "text-slate-400");
+  const numOrEmpty = (v) => (v === null || v === undefined ? "" : v);
+  const excelColumns = [
+    { key: "name", label: "Nama Linen Komersil", cls: "text-left", text: (d) => d.item_name || "", tdCls: () => "font-medium text-slate-800" },
+    { key: "p", label: "P (M)", cls: "w-20 text-center", edit: true, kind: "dec", clearValue: "", text: (d) => numOrEmpty(d.length_cm), value: (d) => numOrEmpty(d.length_cm) },
+    { key: "l", label: "L (M)", cls: "w-20 text-center", edit: true, kind: "dec", clearValue: "", text: (d) => numOrEmpty(d.width_cm), value: (d) => numOrEmpty(d.width_cm) },
+    { key: "a", label: "Luas (M2)", cls: "w-24 text-center", kind: "dec", text: (d) => (d.area_m2 ? Number(d.area_m2).toFixed(2) : ""), tdCls: () => "text-center text-slate-500" },
+    { key: "k", label: "Kotor", cls: "w-24 text-center text-orange-600", edit: true, kind: "int", clearValue: "",
+      text: (d) => numOrEmpty(d.qty_kotor), value: (d) => numOrEmpty(d.qty_kotor), inputCls: "text-orange-700", required: () => true,
+      total: itemTotals.kotor, totalCls: "text-orange-700" },
+    { key: "b", label: "Bersih", cls: "w-24 text-center text-emerald-700", edit: true, kind: "int", clearValue: "",
+      text: (d) => numOrEmpty(d.qty_bersih), value: (d) => numOrEmpty(d.qty_bersih), inputCls: "text-emerald-700",
+      total: itemTotals.bersih, totalCls: "text-emerald-700" },
+    { key: "s", label: "Selisih", cls: "w-20 text-center", text: (d) => { const v = selOf(d); return v === null ? "" : fmtSel(v); },
+      tdCls: (d) => cn("text-center font-semibold", selCls(selOf(d))),
+      total: fmtSel(itemTotals.selisih), totalCls: cn("text-center", selCls(itemTotals.selisih)) },
+    { key: "n", label: "Catatan", cls: "w-[26%] text-left", edit: true, kind: "text", clearValue: "", text: (d) => d.notes || "", value: (d) => d.notes || "" },
+  ];
+
   const handleAddRow = () => {
+    pushUndo();
     setDetails([
       ...details,
       {
@@ -608,6 +731,7 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
   };
 
   const handleDeleteRow = (index) => {
+    pushUndo();
     setDetails(details.filter((_, i) => i !== index));
   };
 
@@ -687,9 +811,13 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
     }
   };
 
-  return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in" onClick={onClose}>
-      <div className="w-full max-w-5xl rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]" onClick={(e) => e.stopPropagation()}>
+  const shell = (
+      <div
+        className={asPage
+          ? "w-full rounded-3xl border border-slate-200 bg-white p-6 shadow-sm flex flex-col"
+          : "w-full max-w-5xl rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"}
+        onClick={(e) => e.stopPropagation()}
+      >
 
         {/* Header */}
         <div className="shrink-0 flex items-center justify-between pb-4 border-b border-slate-100 mb-4">
@@ -704,57 +832,66 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
               <p className="text-xs text-slate-400">Kelola dan pantau catatan serah terima linen komersil rumah sakit</p>
             </div>
           </div>
-          <button onClick={onClose} className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition">
-            <HiOutlineXMark className="h-5 w-5" />
-          </button>
+          {asPage ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition"
+            >
+              <HiOutlineArrowLeft className="h-4 w-4" />
+              Kembali
+            </button>
+          ) : (
+            <button onClick={onClose} className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition">
+              <HiOutlineXMark className="h-5 w-5" />
+            </button>
+          )}
         </div>
 
         {/* Navigation Tabs */}
-        <div className="shrink-0 flex items-center gap-2 border-b border-slate-100 pb-3 mb-4">
-          <button
-            type="button"
-            onClick={() => setActiveTab("info")}
-            className={cn(
-              "flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl transition-all",
-              activeTab === "info"
-                ? "bg-indigo-600 text-white shadow-sm"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            )}
-          >
-            <HiOutlineDocumentText className="h-4 w-4" />
-            <span>Info Transaksi</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("suratJalan")}
-            className={cn(
-              "flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl transition-all",
-              activeTab === "suratJalan"
-                ? "bg-indigo-600 text-white shadow-sm"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            )}
-          >
-            <HiOutlineTruck className="h-4 w-4" />
-            <span>Riwayat Surat Jalan</span>
-            {kurangKirimDeliveries.length > 0 && (
-              <span className={cn(
-                "rounded-full text-[10px] px-2 py-0.5 font-bold",
-                activeTab === "suratJalan" ? "bg-indigo-700 text-white" : "bg-indigo-100 text-indigo-700"
-              )}>
-                {kurangKirimDeliveries.length}
-              </span>
-            )}
-            {kurangKirimDraft && (
-              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
-                Draft
-              </span>
-            )}
-          </button>
+        <div className="shrink-0 mb-5">
+          <div className="grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-slate-100/70 p-1 md:flex md:flex-nowrap">
+            {[
+              { key: "info", label: "Info Transaksi", short: "Info", icon: HiOutlineDocumentText },
+              { key: "items", label: "Serah Terima Linen", short: "Serah Terima", icon: HiOutlineClipboardDocumentList, badge: details.length || null },
+              ...(mode === "create" ? [] : [
+                { key: "ttd", label: "Tanda Tangan Serah Terima", short: "TTD Serah Terima", icon: HiOutlinePencilSquare,
+                  badge: `${[sigValetPickup, sigHospitalPickup, sigAssistantPickup, sigValetDelivery, sigHospitalDelivery, sigAssistantDelivery].filter(Boolean).length}/6` },
+                { key: "suratJalan", label: "Riwayat Surat Jalan", short: "Surat Jalan", icon: HiOutlineTruck, badge: kurangKirimDeliveries.length || null, draft: !!kurangKirimDraft },
+                { key: "log", label: "Riwayat Aktivitas", short: "Aktivitas", icon: HiOutlineClock, badge: auditLogs.length || null },
+              ]),
+            ].map((t) => {
+              const active = activeTab === t.key;
+              const Icon = t.icon;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setActiveTab(t.key)}
+                  className={cn(
+                    "flex min-w-0 items-center justify-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold transition-all md:flex-1 md:basis-0",
+                    active ? "bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200" : "text-slate-500 hover:bg-white/60 hover:text-slate-700"
+                  )}
+                >
+                  <Icon className={cn("h-4 w-4 shrink-0", active ? "text-indigo-600" : "text-slate-400")} />
+                  <span className="truncate" title={t.label}><span className="2xl:hidden">{t.short || t.label}</span><span className="hidden 2xl:inline">{t.label}</span></span>
+                  {t.badge != null && (
+                    <span className={cn("shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums", active ? "bg-indigo-100 text-indigo-700" : "bg-slate-200 text-slate-600")}>
+                      {t.badge}
+                    </span>
+                  )}
+                  {t.draft && (
+                    <span className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">Draft</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* TAB 1: Info Transaksi Form */}
-        {activeTab === "info" && (
-          <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto min-h-0 space-y-5 pr-1.5 pb-4">
+        {activeTab !== "suratJalan" && (
+          <form onSubmit={handleSubmit} className={asPage ? "space-y-5 pb-4" : "flex-1 overflow-y-auto min-h-0 space-y-5 pr-1.5 pb-4"}>
             {error && (
               <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 flex items-center gap-2">
                 <HiOutlineExclamationTriangle className="h-5 w-5 shrink-0" />
@@ -772,6 +909,7 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
             {!loading && (
               <div className="space-y-5">
 
+                {activeTab === "info" && (<>
                 {/* ── SECTION 1: Info Transaksi ─────────────────────────────── */}
                 <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
                   <div className="flex items-center gap-2.5 bg-slate-50 border-b border-slate-200 px-4 py-2.5">
@@ -987,43 +1125,112 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
                   </label>
                 </div>
 
-                {/* ── SECTION 4: Item Detail Linen ─────────────────────────── */}
-                <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
-                  <div
-                    onClick={() => setShowItemDetails(prev => !prev)}
-                    className={cn(
-                      "flex items-center justify-between bg-slate-50 px-4 py-2.5 cursor-pointer hover:bg-slate-100/80 transition select-none",
-                      showItemDetails && "border-b border-slate-200"
-                    )}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-blue-100 text-blue-600">
-                        <HiOutlineDocumentText className="h-3.5 w-3.5" />
+                </>)}
+
+                {activeTab === "items" && (<div onKeyDownCapture={onItemsKeyDownCapture} tabIndex={-1} className="outline-none">
+                {/* ── SECTION 4: Serah Terima Linen Komersil ───────────────── */}
+                {!hospitalId ? (
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-10 text-center text-sm text-slate-500">
+                    Pilih Rumah Sakit di tab Info Transaksi untuk mengisi linen komersil.
+                  </div>
+                ) : (
+                <div className="rounded-2xl border border-slate-200 bg-white">
+                  <div className="space-y-3 rounded-t-2xl border-b border-slate-100 bg-slate-50/60 p-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex rounded-xl border border-slate-200 bg-white p-0.5">
+                        {[["list", "Daftar", HiOutlineListBullet], ["excel", "Excel", HiOutlineTableCells]].map(([v, lbl, Ic]) => (
+                          <button
+                            key={v}
+                            type="button"
+                            onClick={() => changeItemView(v)}
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                              itemView === v ? (v === "excel" ? "bg-emerald-600 text-white" : "bg-slate-800 text-white") : "text-slate-600 hover:bg-slate-50"
+                            )}
+                          >
+                            <Ic className="h-4 w-4" />
+                            {lbl}
+                          </button>
+                        ))}
                       </div>
-                      <span className="text-xs font-bold text-slate-700 uppercase tracking-wide">Item Detail Linen Komersil</span>
-                      {details.length > 0 && (
-                        <span className="rounded-full bg-blue-100 text-blue-700 text-[10px] font-bold px-2 py-0.5">
-                          {details.length} item
+                      {itemView === "excel" && (
+                        <button
+                          type="button"
+                          onClick={() => { setFrOpen((o) => !o); setFrMsg(""); }}
+                          className={cn(
+                            "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition",
+                            frOpen ? "border-emerald-300 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                          )}
+                        >
+                          <HiOutlineArrowsRightLeft className="h-4 w-4" />
+                          Cari &amp; Ganti
+                        </button>
+                      )}
+                      <div className="flex rounded-xl border border-slate-200 bg-white p-0.5">
+                        <button type="button" onClick={doUndo} disabled={!undoInfo.u} title="Urungkan (Ctrl+Z)" className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40">
+                          <HiOutlineArrowUturnLeft className="h-4 w-4" /> Undo
+                        </button>
+                        <button type="button" onClick={doRedo} disabled={!undoInfo.r} title="Ulangi (Ctrl+Y)" className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40">
+                          <HiOutlineArrowUturnRight className="h-4 w-4" /> Redo
+                        </button>
+                      </div>
+                      {frMsg && <span className="text-[11px] font-semibold text-emerald-700">{frMsg}</span>}
+                      <div className="ml-auto flex items-center gap-1.5 text-[11px] font-semibold">
+                        <span className="rounded-lg bg-orange-50 px-2 py-1 text-orange-700">Kotor {itemTotals.kotor}</span>
+                        <span className="rounded-lg bg-emerald-50 px-2 py-1 text-emerald-700">Bersih {itemTotals.bersih}</span>
+                        <span className={cn("rounded-lg px-2 py-1", itemTotals.selisih > 0 ? "bg-rose-50 text-rose-700" : itemTotals.selisih < 0 ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-500")}>
+                          {itemTotals.selisih > 0 ? `Kurang ${itemTotals.selisih}` : itemTotals.selisih < 0 ? `Lebih ${Math.abs(itemTotals.selisih)}` : "Selisih 0"}
                         </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {!hospitalId && (
-                        <span className="text-xs text-rose-500 italic">Pilih Rumah Sakit terlebih dahulu</span>
-                      )}
-                      <div className="text-slate-400 p-0.5">
-                        {showItemDetails ? (
-                          <HiOutlineChevronDown className="h-4 w-4" />
-                        ) : (
-                          <HiOutlineChevronRight className="h-4 w-4" />
-                        )}
                       </div>
                     </div>
+                    {itemView === "excel" && frOpen && (
+                      <div className="flex flex-wrap items-end gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
+                        <label className="space-y-1">
+                          <span className="block text-[10px] font-bold uppercase text-slate-500">Kolom</span>
+                          <select value={frCol} onChange={(e) => setFrCol(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs outline-none focus:border-emerald-400">
+                            <option value="qty_kotor">Kotor</option>
+                            <option value="qty_bersih">Bersih</option>
+                            <option value="notes">Catatan</option>
+                          </select>
+                        </label>
+                        <label className="space-y-1">
+                          <span className="block text-[10px] font-bold uppercase text-slate-500">Cari</span>
+                          <input value={frFind} onChange={(e) => setFrFind(e.target.value)} placeholder={frCol === "notes" ? "teks (kosong = sel kosong)" : "angka (kosong = 0/kosong)"} className="w-44 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs outline-none focus:border-emerald-400" />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="block text-[10px] font-bold uppercase text-slate-500">Ganti dengan</span>
+                          <input value={frReplace} onChange={(e) => setFrReplace(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); runReplace(); } }} placeholder={frCol === "notes" ? "teks baru" : "angka baru"} className="w-44 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs outline-none focus:border-emerald-400" />
+                        </label>
+                        <button type="button" onClick={runReplace} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">
+                          Ganti Semua
+                        </button>
+                      </div>
+                    )}
                   </div>
 
-                  {showItemDetails && (
-                    hospitalId ? (
-                      <div className="max-h-[75vh] overflow-auto animate-fade-in flex flex-col">
+                  {itemView === "excel" ? (
+                    <>
+                      <ExcelItemGrid
+                        rows={details}
+                        columns={excelColumns}
+                        onSet={setGridCell}
+                        rowKey={(_d, i) => i}
+                        emptyText="Belum ada baris. Tambah baris dulu."
+                        onInfo={setFrMsg}
+                      />
+                      <div className="flex justify-start border-t border-slate-100 bg-slate-50 p-3">
+                        <button
+                          type="button"
+                          onClick={handleAddRow}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-600 shadow-sm transition hover:bg-indigo-100"
+                        >
+                          <HiOutlinePlus className="h-4 w-4" />
+                          <span>Tambah Baris Baru</span>
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="overflow-x-auto xl:overflow-visible">
                         <table className="w-full border-separate border-spacing-0 text-left text-sm">
                           <thead className="sticky top-0 z-10 border-b border-slate-100 bg-slate-50 shadow-[0_1px_0_#e2e8f0] [&_th]:sticky [&_th]:top-0 [&_th]:bg-slate-50">
                             <tr>
@@ -1191,22 +1398,19 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
                             <span>Tambah Baris Baru</span>
                           </button>
                         </div>
-                      </div>
-                    ) : (
-                      <div className="p-4 text-center text-xs text-rose-500 italic">
-                        Silakan pilih Rumah Sakit terlebih dahulu untuk melihat item linen.
-                      </div>
-                    )
+                    </div>
                   )}
                 </div>
+                )}
+                </div>)}
 
+                {activeTab === "ttd" && (<>
                 {/* ── SECTION 5: Tanda Tangan Serah Terima ─────────────────────────── */}
                 {mode !== "create" && (
                   <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
                     <div
-                      onClick={() => setShowSignatures(prev => !prev)}
                       className={cn(
-                        "flex items-center justify-between bg-slate-50 px-4 py-2.5 cursor-pointer hover:bg-slate-100/80 transition select-none",
+                        "flex items-center justify-between bg-slate-50 px-4 py-2.5 ",
                         showSignatures && "border-b border-slate-200"
                       )}
                     >
@@ -1218,13 +1422,6 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
                         <span className="rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-bold px-2 py-0.5">
                           {[sigValetPickup, sigHospitalPickup, sigAssistantPickup, sigValetDelivery, sigHospitalDelivery, sigAssistantDelivery].filter(Boolean).length} / 6 Terverifikasi
                         </span>
-                      </div>
-                      <div className="text-slate-400 p-0.5">
-                        {showSignatures ? (
-                          <HiOutlineChevronDown className="h-4 w-4" />
-                        ) : (
-                          <HiOutlineChevronRight className="h-4 w-4" />
-                        )}
                       </div>
                     </div>
 
@@ -1378,13 +1575,18 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
                   </div>
                 )}
 
+                </>)}
+
+                {activeTab === "log" && (<>
+                {auditLogs.length === 0 && (
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-10 text-center text-sm text-slate-500">Belum ada aktivitas pada transaksi ini.</div>
+                )}
                 {/* ── SECTION 6: Riwayat Audit ─────────────────────────────── */}
                 {mode !== "create" && auditLogs.length > 0 && (
                   <div className="rounded-2xl border border-slate-200 bg-slate-50/50 overflow-hidden">
                     <div
-                      onClick={() => setShowAuditLogs(prev => !prev)}
                       className={cn(
-                        "flex items-center justify-between bg-slate-50 px-4 py-2.5 cursor-pointer hover:bg-slate-100/80 transition select-none",
+                        "flex items-center justify-between bg-slate-50 px-4 py-2.5 ",
                         showAuditLogs && "border-b border-slate-200"
                       )}
                     >
@@ -1395,16 +1597,9 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
                         <span className="text-xs font-bold text-slate-700 uppercase tracking-wide">Riwayat Perubahan</span>
                         <span className="rounded-full bg-slate-200 text-slate-600 text-[10px] font-bold px-2 py-0.5">{auditLogs.length}</span>
                       </div>
-                      <div className="text-slate-400 p-0.5">
-                        {showAuditLogs ? (
-                          <HiOutlineChevronDown className="h-4 w-4" />
-                        ) : (
-                          <HiOutlineChevronRight className="h-4 w-4" />
-                        )}
-                      </div>
                     </div>
                     {showAuditLogs && (
-                      <div className="max-h-[350px] overflow-y-auto p-4 space-y-4 divide-y divide-slate-100 bg-white animate-fade-in">
+                      <div className="p-4 space-y-4 divide-y divide-slate-100 bg-white animate-fade-in">
                         {/* Render Group 1: PICKUP_KOTOR */}
                         {categorizedLogs.PICKUP_KOTOR.length > 0 && (
                           <div className="space-y-2">
@@ -1481,6 +1676,8 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
                   </div>
                 )}
 
+                </>)}
+
               </div>
             )}
 
@@ -1489,7 +1686,7 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
 
         {/* TAB 2: Riwayat Surat Jalan */}
         {activeTab === "suratJalan" && (
-          <div className="flex-1 overflow-y-auto min-h-0 space-y-4 pr-1.5 pb-4">
+          <div className={asPage ? "space-y-4 pb-4" : "flex-1 overflow-y-auto min-h-0 space-y-4 pr-1.5 pb-4"}>
             {loading && (
               <div className="flex flex-col items-center justify-center py-20 space-y-3">
                 <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-500 border-t-transparent" />
@@ -1675,13 +1872,16 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
         )}
 
         {/* Footer */}
-        <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3 shrink-0">
+        <div className={cn(
+          "pt-4 border-t border-slate-100 flex items-center justify-end gap-3 shrink-0",
+          asPage && "sticky bottom-0 z-20 -mx-6 -mb-6 rounded-b-3xl bg-white/95 px-6 pb-5 backdrop-blur"
+        )}>
           <button
             type="button"
             onClick={onClose}
             className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition"
           >
-            Tutup
+            {asPage ? "Kembali" : "Tutup"}
           </button>
           {!submitting && (
             <button
@@ -1696,6 +1896,13 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
           )}
         </div>
       </div>
+  );
+
+  if (asPage) return shell;
+
+  return createPortal(
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in" onClick={onClose}>
+      {shell}
     </div>,
     document.body
   );
@@ -1984,6 +2191,23 @@ function DeleteModal({ open, transaction, onClose, onDeleteConfirm, onError }) {
 
 // ─── Page Component ───────────────────────────────────────────────────────────
 export default function LinenTransactionKomersil() {
+  const navigate = useNavigate();
+  const { id: editId } = useParams();
+  const rootRef = useRef(null);
+  const listScrollRef = useRef(0);
+  const scrollBox = () => rootRef.current?.parentElement;
+  // Edit transaksi = halaman sendiri (/serah-terima-linen/komersil/:id/edit). Daftar tetap ter-mount (disembunyikan)
+  // supaya filter, halaman & posisi scroll tidak hilang saat kembali.
+  const openEditPage = (id) => {
+    listScrollRef.current = scrollBox()?.scrollTop || 0;
+    navigate(`/serah-terima-linen/komersil/${id}/edit`);
+  };
+  const closeEditPage = () => navigate("/serah-terima-linen/komersil");
+  useEffect(() => {
+    const box = scrollBox();
+    if (!box) return;
+    box.scrollTop = editId ? 0 : listScrollRef.current;
+  }, [editId]);
   const [data, setData] = useState([]);
   const [hospitals, setHospitals] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -2033,16 +2257,11 @@ export default function LinenTransactionKomersil() {
   const [pagination, setPagination] = useState({ page: 1, limit: 25, total: 0, totalPages: 0 });
 
   // Modals Controller State
-  const [formModalOpen, setFormModalOpen] = useState(false);
-  const [formModalMode, setFormModalMode] = useState("edit"); // 'create', 'edit'
-  const [selectedTransactionId, setSelectedTransactionId] = useState(null);
   // Formulir komersil berinduk (otomatis dari Serah Terima Linen) memakai modal sendiri
   const [childTxId, setChildTxId] = useState(null);
   const openRow = (row) => {
     if (row.parent_transaction_id) { setChildTxId(row.id); return; }
-    setSelectedTransactionId(row.id);
-    setFormModalMode("edit");
-    setFormModalOpen(true);
+    openEditPage(row.id);
   };
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -2160,23 +2379,26 @@ export default function LinenTransactionKomersil() {
   };
 
   return (
-    <main className="min-h-screen bg-indigo-50 py-6 sm:py-10">
+    <main ref={rootRef} className="min-h-screen bg-indigo-50 py-6 sm:py-10">
       <div className="mx-auto max-w-screen-2xl px-4 sm:px-6 lg:px-8 space-y-6">
         {/* Toast Notification */}
         <Toast toast={toast} />
 
-        {/* Create / Edit Form Modal */}
-        <FormModal
-          open={formModalOpen}
-          mode={formModalMode}
-          transactionId={selectedTransactionId}
-          hospitals={hospitals}
-          onClose={() => {
-            setFormModalOpen(false);
-            setSelectedTransactionId(null);
-          }}
-          onSubmitSuccess={handleActionSuccess}
-        />
+        {/* Halaman Edit Transaksi Komersil */}
+        {editId && (
+          <FormModal
+            key={editId}
+            asPage
+            open
+            mode="edit"
+            transactionId={Number(editId)}
+            hospitals={hospitals}
+            onClose={closeEditPage}
+            onSubmitSuccess={handleActionSuccess}
+          />
+        )}
+
+        <div className={editId ? "hidden" : "space-y-6"}>
 
         {childTxId && (
           <KomersilChildModal
@@ -2527,6 +2749,7 @@ export default function LinenTransactionKomersil() {
             </div>
           )}
         </section>
+        </div>
       </div>
     </main>
   );

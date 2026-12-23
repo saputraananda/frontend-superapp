@@ -18,6 +18,8 @@ import {
   HiOutlineBellAlert,
   HiOutlineArrowsRightLeft,
   HiOutlineDocumentText,
+  HiOutlineChatBubbleLeftRight,
+  HiOutlineMegaphone,
 } from "react-icons/hi2";
 
 function cn(...classes) {
@@ -131,6 +133,13 @@ const MENU_GROUPS = [
         description: "Rekomendasi kontak Waschen ke Cleanox",
         end: true,
       },
+      {
+        to: "/cleanox-management-system/crm",
+        icon: HiOutlineChatBubbleLeftRight,
+        label: "Dashboard CRM",
+        description: "Leads & MQL chatbot iklan Meta",
+        end: true,
+      },
     ],
   },
   {
@@ -155,6 +164,13 @@ const MENU_GROUPS = [
         icon: HiOutlineClock,
         label: "Master Layanan Age",
         description: "Atur batas hari siklus aging layanan",
+        end: true,
+      },
+      {
+        to: "/cleanox-management-system/ad-codes",
+        icon: HiOutlineMegaphone,
+        label: "Master Kode Iklan",
+        description: "Kode & nama iklan",
         end: true,
       },
     ],

@@ -10,6 +10,7 @@ import {
     HiOutlineBookOpen,
     HiOutlineStar,
     HiOutlineUserGroup,
+    HiOutlineFilm,
     HiOutlineCalendarDays,
     HiOutlineChartBar,
     HiOutlineClipboardDocumentCheck,
@@ -105,6 +106,13 @@ const MENU_GROUPS = [
                 icon: HiOutlineStar,
                 label: "Skill Matrix",
                 description: "Posisi, kategori, dan bobot",
+                hrOnly: true,
+            },
+            {
+                to: "/training-management-system/academy/library",
+                icon: HiOutlineFilm,
+                label: "Library Video",
+                description: "Video untuk karyawan dan training",
                 hrOnly: true,
             },
             {

@@ -29,6 +29,7 @@ import {
   HiOutlineArrowRight,
   HiOutlineDocumentDuplicate,
 } from "react-icons/hi2";
+import { usePhoneNumberConfirm } from "./PhoneNumberConfirm.jsx";
 
 function cn(...classes) {
   return classes.filter(Boolean).join(" ");
@@ -104,6 +105,7 @@ function cleanPhoneNumber(phone) {
 }
 
 export default function CrossSellWaschenCleanox() {
+  const { confirmPhoneNumber, phoneConfirmDialog } = usePhoneNumberConfirm();
   const today = new Date();
   const initialPeriod = currentCutoffPeriod(today);
   const [selectedYear, setSelectedYear] = useState(initialPeriod.year);
@@ -338,6 +340,9 @@ export default function CrossSellWaschenCleanox() {
     if (!formCustomerPhone.trim()) return showToast("Nomor WA customer wajib diisi", "error");
     if (formServices.length === 0) return showToast("Pilih minimal 1 layanan yang diminati", "error");
 
+    const phone = await confirmPhoneNumber(formCustomerPhone.trim());
+    if (phone === null) return;
+
     try {
       setSubmittingForm(true);
       const payload = {
@@ -345,7 +350,7 @@ export default function CrossSellWaschenCleanox() {
         outlet: formOutlet,
         staff_id: Number(formStaffId),
         customer_name: formCustomerName.trim(),
-        customer_phone: formCustomerPhone.trim(),
+        customer_phone: phone,
         interested_services: formServices,
         notes: formNotes.trim() || null,
       };
@@ -601,11 +606,13 @@ export default function CrossSellWaschenCleanox() {
 
   const handleSaveEditRecommendation = async (e) => {
     e.preventDefault();
+    const phone = await confirmPhoneNumber(editForm.customer_phone);
+    if (phone === null) return;
     try {
       setSavingEdit(true);
       await api(`/cleanox/cross-sell/recommendations/${editModalItem.id}`, {
         method: "PUT",
-        body: JSON.stringify(editForm),
+        body: JSON.stringify({ ...editForm, customer_phone: phone }),
       });
       showToast("Data rekomendasi berhasil diperbarui!", "success");
       setEditModalItem(null);
@@ -2150,6 +2157,7 @@ export default function CrossSellWaschenCleanox() {
           </div>
         </div>
       )}
+      {phoneConfirmDialog}
     </div>
   );
 }

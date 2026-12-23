@@ -62,27 +62,6 @@ function TopicSelect({ value, onChange, topics, label, placeholder }) {
   );
 }
 
-// Kriteria nonaktif hanya tampil bila baris itu sudah memakainya; baris lama tanpa kriteria menampilkan opsi kosong.
-function SikapSelect({ value, onChange, criteria }) {
-  return (
-    <select
-      value={value ?? ""}
-      onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
-      aria-label="Kriteria sikap"
-      className={inputCls}
-    >
-      <option value="">Pilih kriteria</option>
-      {criteria
-        .filter((c) => c.is_active || c.id === value)
-        .map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
-    </select>
-  );
-}
-
 function QuestionCard({ number, question, topics, onChange, onRemove }) {
   const patch = (fields) => onChange({ ...question, ...fields });
   const patchOption = (index, fields) =>
@@ -225,6 +204,14 @@ export default function TrainingForm() {
   const [training, setTraining] = useState(null);
   const [content, setContent] = useState(null);
   const [sikapCriteria, setSikapCriteria] = useState([]);
+  // Topik training ini beserta indikator Praktiknya (Master Topik), tempat admin memilih indikator penilaian mentor.
+  const [masterTopics, setMasterTopics] = useState([]);
+  // Baris penilaian mentor: { _key, kind: "PRAKTIK" | "SIKAP", topic_id, criterion_id, indicator_id }. Satu baris = satu indikator dari master.
+  const [pickRows, setPickRows] = useState([]);
+  // Video library aktif dan video yang dikaitkan ke training ini: [{ _key, video_id }]. Dipakai batch yang dibuat sesudahnya.
+  const [libraryVideos, setLibraryVideos] = useState([]);
+  const [videoRows, setVideoRows] = useState([]);
+  const [savingVideos, setSavingVideos] = useState(false);
   const [phase, setPhase] = useState("PRE");
   const [topicName, setTopicName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -242,8 +229,17 @@ export default function TrainingForm() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [data, criteria] = await Promise.all([loadDetail(), api("/academy/sikap-criteria")]);
+      const [data, criteria, topics, library, linked] = await Promise.all([
+        loadDetail(),
+        api("/academy/sikap-criteria"),
+        api(`/academy/topics?training_id=${id}`),
+        api("/academy/library"),
+        api(`/academy/trainings/${id}/videos`),
+      ]);
+      setLibraryVideos(library.data.filter((v) => v.is_active));
+      setVideoRows(linked.data.filter((v) => v.is_active).map((v) => withKey({ video_id: v.id })));
       setSikapCriteria(criteria.data);
+      setMasterTopics(topics.data);
       setCopiedFromPre(false);
       setTrainingName(data.name);
       setContent({
@@ -253,12 +249,21 @@ export default function TrainingForm() {
         attitude_weight: Number(data.version.attitude_weight),
         questions: data.questions.map(withKey),
         feedback_questions: data.feedback_questions.map(withKey),
-        indicators: data.indicators.map(withKey),
       });
+      const rows = [];
+      for (const indicatorId of data.topic_indicator_ids) {
+        const topic = topics.data.find((t) => t.is_active && t.indicators.some((i) => i.id === indicatorId && i.is_active));
+        if (topic) rows.push(withKey({ kind: "PRAKTIK", topic_id: topic.id, criterion_id: null, indicator_id: indicatorId }));
+      }
+      for (const indicatorId of data.sikap_indicator_ids) {
+        const criterion = criteria.data.find((c) => c.is_active && c.indicators.some((i) => i.id === indicatorId && i.is_active));
+        if (criterion) rows.push(withKey({ kind: "SIKAP", topic_id: null, criterion_id: criterion.id, indicator_id: indicatorId }));
+      }
+      setPickRows(rows);
     } catch (err) {
       showToast(err.message, "error");
     }
-  }, [loadDetail, withKey, showToast]);
+  }, [id, loadDetail, withKey, showToast]);
 
   useEffect(() => {
     loadAll();
@@ -266,7 +271,22 @@ export default function TrainingForm() {
 
   const activeTopics = training?.topics.filter((t) => t.is_active) ?? [];
   const firstTopicId = activeTopics[0]?.id;
-  const firstCriterionId = sikapCriteria.find((c) => c.is_active)?.id;
+  const practiceTopics = masterTopics
+    .filter((t) => t.is_active)
+    .map((t) => ({ ...t, indicators: t.indicators.filter((i) => i.is_active) }))
+    .filter((t) => t.indicators.length > 0);
+
+  const sikapChoices = sikapCriteria
+    .filter((c) => c.is_active)
+    .map((c) => ({ ...c, indicators: c.indicators.filter((i) => i.is_active) }))
+    .filter((c) => c.indicators.length > 0);
+  const patchPick = (key, fields) => setPickRows((prev) => prev.map((r) => (r._key === key ? { ...r, ...fields } : r)));
+  // Indikator yang masih bisa dipilih di satu baris: milik topik/kriteria barisnya, belum dipakai baris lain.
+  const indicatorChoices = (row) => {
+    const source = row.kind === "SIKAP" ? sikapChoices.find((c) => c.id === row.criterion_id) : practiceTopics.find((t) => t.id === row.topic_id);
+    const taken = new Set(pickRows.filter((r) => r._key !== row._key).map((r) => r.indicator_id));
+    return (source?.indicators ?? []).filter((i) => !taken.has(i.id));
+  };
 
   const patchRow = (list, key, fields) =>
     setContent((prev) => ({
@@ -350,15 +370,43 @@ export default function TrainingForm() {
   };
 
   const save = async () => {
+    if (pickRows.some((r) => !r.indicator_id)) {
+      showToast("Pilih indikator di tiap baris penilaian atau hapus barisnya", "error");
+      return;
+    }
     setSaving(true);
     try {
-      const res = await api(`/academy/trainings/${id}/content`, { method: "PUT", body: JSON.stringify(content) });
+      const payload = {
+        ...content,
+        topic_indicator_ids: pickRows.filter((r) => r.kind === "PRAKTIK").map((r) => r.indicator_id),
+        sikap_indicator_ids: pickRows.filter((r) => r.kind === "SIKAP").map((r) => r.indicator_id),
+      };
+      const res = await api(`/academy/trainings/${id}/content`, { method: "PUT", body: JSON.stringify(payload) });
       showToast(res.message);
       await loadDetail();
     } catch (err) {
       showToast(err.message, "error");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const saveVideos = async () => {
+    if (videoRows.some((r) => !r.video_id)) {
+      showToast("Pilih video di tiap baris atau hapus barisnya", "error");
+      return;
+    }
+    setSavingVideos(true);
+    try {
+      const res = await api(`/academy/trainings/${id}/videos`, {
+        method: "PUT",
+        body: JSON.stringify({ video_ids: videoRows.map((r) => r.video_id) }),
+      });
+      showToast(res.message);
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      setSavingVideos(false);
     }
   };
 
@@ -642,78 +690,82 @@ export default function TrainingForm() {
       <section className={cardCls}>
         <SectionTitle
           title="Penilaian Mentor"
-          hint={`Skala 1 sampai 4. Bobot Praktik ${content.practice_weight}% dan Sikap ${content.attitude_weight}%. Kriteria Sikap dari Master Sikap (wajib), topik opsional; semua peserta tetap dinilai semua indikator Sikap`}
+          hint={`Skala 1 sampai 4. Bobot Praktik ${content.practice_weight}% dan Sikap ${content.attitude_weight}%. Tambah penilaian satu per satu: pilih Praktik (topik) atau Sikap (kriteria), lalu indikatornya dari master`}
         />
-        {!firstTopicId ? (
-          <p className="text-xs text-slate-400">Tambahkan topik dulu sebelum menulis indikator</p>
-        ) : (
-          <div className="space-y-2">
-            {!firstCriterionId && (
-              <p className="text-xs text-slate-400">
-                Master Sikap masih kosong; tambahkan kriteria di menu Master Sikap untuk menulis indikator Sikap
-              </p>
-            )}
-            {content.indicators.map((row) => (
-              <div key={row._key} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="space-y-2">
+          {pickRows.map((row) => (
+            <div key={row._key} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <select
+                value={row.kind}
+                onChange={(e) => patchPick(row._key, { kind: e.target.value, topic_id: null, criterion_id: null, indicator_id: null })}
+                aria-label="Jenis penilaian"
+                className={cn(inputCls, "sm:w-32 sm:shrink-0")}
+              >
+                <option value="PRAKTIK">Praktik</option>
+                <option value="SIKAP">Sikap</option>
+              </select>
+              {row.kind === "SIKAP" ? (
                 <select
-                  value={row.category}
-                  onChange={(e) =>
-                    patchRow("indicators", row._key, {
-                      category: e.target.value,
-                      topic_id: e.target.value === "PRAKTIK" ? (row.topic_id ?? firstTopicId) : null,
-                      sikap_criterion_id: e.target.value === "SIKAP" ? (row.sikap_criterion_id ?? firstCriterionId ?? null) : null,
-                    })
-                  }
-                  aria-label="Kategori indikator"
-                  className={cn(inputCls, "sm:w-32 sm:shrink-0")}
+                  value={row.criterion_id ?? ""}
+                  onChange={(e) => patchPick(row._key, { criterion_id: e.target.value ? Number(e.target.value) : null, indicator_id: null })}
+                  aria-label="Kriteria sikap"
+                  className={cn(inputCls, "sm:w-56 sm:shrink-0")}
                 >
-                  <option value="PRAKTIK">Praktik</option>
-                  <option value="SIKAP">Sikap</option>
+                  <option value="">Pilih kriteria</option>
+                  {sikapChoices.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
                 </select>
-                {row.category === "SIKAP" && (
-                  <div className="sm:w-56 sm:shrink-0">
-                    <SikapSelect
-                      value={row.sikap_criterion_id}
-                      onChange={(sikap_criterion_id) => patchRow("indicators", row._key, { sikap_criterion_id })}
-                      criteria={sikapCriteria}
-                    />
-                  </div>
-                )}
-                <div className="sm:w-48 sm:shrink-0">
-                  <TopicSelect
-                    value={row.topic_id}
-                    onChange={(topic_id) => patchRow("indicators", row._key, { topic_id })}
-                    topics={training.topics}
-                    label="Topik indikator"
-                    placeholder={row.category === "SIKAP" ? "Tanpa topik" : undefined}
-                  />
-                </div>
-                <input
-                  value={row.indicator_text}
-                  onChange={(e) => patchRow("indicators", row._key, { indicator_text: e.target.value })}
-                  placeholder="Tulis indikator"
-                  aria-label="Teks indikator"
-                  className={inputCls}
-                />
-                <button
-                  type="button"
-                  onClick={() => removeRow("indicators", row._key)}
-                  aria-label="Hapus indikator"
-                  className={cn(iconBtnCls, "self-end sm:self-auto")}
+              ) : (
+                <select
+                  value={row.topic_id ?? ""}
+                  onChange={(e) => patchPick(row._key, { topic_id: e.target.value ? Number(e.target.value) : null, indicator_id: null })}
+                  aria-label="Topik"
+                  className={cn(inputCls, "sm:w-56 sm:shrink-0")}
                 >
-                  <HiOutlineTrash className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
-            <button
-              type="button"
-              onClick={() => addRow("indicators", { category: "PRAKTIK", topic_id: firstTopicId, indicator_text: "" })}
-              className={ghostBtnCls}
-            >
-              <HiOutlinePlus className="h-4 w-4" /> Tambah Indikator
-            </button>
-          </div>
-        )}
+                  <option value="">Pilih topik</option>
+                  {practiceTopics.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <select
+                value={row.indicator_id ?? ""}
+                onChange={(e) => patchPick(row._key, { indicator_id: e.target.value ? Number(e.target.value) : null })}
+                disabled={!row.topic_id && !row.criterion_id}
+                aria-label="Indikator"
+                className={inputCls}
+              >
+                <option value="">Pilih indikator</option>
+                {indicatorChoices(row).map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.indicator_text}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => setPickRows((prev) => prev.filter((r) => r._key !== row._key))}
+                aria-label="Hapus penilaian"
+                className={cn(iconBtnCls, "self-end sm:self-auto")}
+              >
+                <HiOutlineTrash className="h-4 w-4" />
+              </button>
+            </div>
+          ))}
+          {pickRows.length === 0 && <p className="text-xs text-slate-400">Belum ada penilaian mentor. Indikator ditambah di Master Topik dan Master Sikap</p>}
+          <button
+            type="button"
+            onClick={() => setPickRows((prev) => [...prev, withKey({ kind: "PRAKTIK", topic_id: null, criterion_id: null, indicator_id: null })])}
+            className={ghostBtnCls}
+          >
+            <HiOutlinePlus className="h-4 w-4" /> Tambah Penilaian
+          </button>
+        </div>
       </section>
 
       <div className="flex justify-end">
@@ -721,6 +773,53 @@ export default function TrainingForm() {
           {saving ? "Menyimpan..." : "Simpan Isi Training"}
         </button>
       </div>
+
+      <section className={cardCls}>
+        <SectionTitle
+          title="Video Training"
+          hint="Dari Library Video. Hanya batch yang dibuat sesudah disimpan: peserta menonton semua video (setelah pre-test) sebelum bisa mengerjakan post-test. Batch yang sudah ada tidak berubah"
+        />
+        <div className="space-y-2">
+          {videoRows.map((row) => (
+            <div key={row._key} className="flex items-center gap-2">
+              <select
+                value={row.video_id ?? ""}
+                onChange={(e) =>
+                  setVideoRows((prev) => prev.map((r) => (r._key === row._key ? { ...r, video_id: e.target.value ? Number(e.target.value) : null } : r)))
+                }
+                aria-label="Video"
+                className={inputCls}
+              >
+                <option value="">Pilih video</option>
+                {libraryVideos
+                  .filter((v) => v.id === row.video_id || !videoRows.some((r) => r.video_id === v.id))
+                  .map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.title}
+                    </option>
+                  ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => setVideoRows((prev) => prev.filter((r) => r._key !== row._key))}
+                aria-label="Hapus video"
+                className={iconBtnCls}
+              >
+                <HiOutlineTrash className="h-4 w-4" />
+              </button>
+            </div>
+          ))}
+          {videoRows.length === 0 && <p className="text-xs text-slate-400">Belum ada video. Tambahkan video lewat menu Library Video</p>}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button type="button" onClick={() => setVideoRows((prev) => [...prev, withKey({ video_id: null })])} className={ghostBtnCls}>
+              <HiOutlinePlus className="h-4 w-4" /> Tambah Video
+            </button>
+            <button type="button" onClick={saveVideos} disabled={savingVideos} className={primaryBtnCls}>
+              {savingVideos ? "Menyimpan..." : "Simpan Video"}
+            </button>
+          </div>
+        </div>
+      </section>
 
       <section className={cardCls}>
         <SectionTitle title="Materi Training" hint="PDF atau gambar, maksimal 10 MB. Tersimpan langsung saat diunggah" />

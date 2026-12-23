@@ -78,7 +78,10 @@ export default function OjtTab({ showToast, periods }) {
         {v.emps.map((e) => (
           <GridRow key={e.no} template={EMP_TEMPLATE}>
             <span className="font-bold text-slate-400">{e.no}</span>
-            <span className="font-bold text-slate-800">{e.n}</span>
+            <span>
+              <span className="block font-bold text-slate-800">{e.n}</span>
+              <span className="block text-xs text-slate-500">{e.jenis}</span>
+            </span>
             <span>{e.cab}</span>
             <span>{e.pos}</span>
             <span>{e.tg}</span>

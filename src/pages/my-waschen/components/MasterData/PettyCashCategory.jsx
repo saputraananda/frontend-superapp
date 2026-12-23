@@ -13,8 +13,10 @@ import {
   HiOutlineChevronUp,
   HiOutlineChevronDown,
   HiOutlineArrowsUpDown,
+  HiOutlineCube,
 } from "react-icons/hi2";
 import { api } from "../../../../lib/api";
+import InventoryItemPickerModal from "../../../../components/InventoryItemPickerModal";
 import useLiveRefresh from "../../hooks/useLiveRefresh";
 import PageHero from "../PageHero";
 
@@ -66,6 +68,7 @@ export default function PettyCashCategory() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState(null);
+  const [itemsTarget, setItemsTarget] = useState(null);
 
   const showToast = (message, type = "success") => { setToast({ message, type }); setTimeout(() => setToast(null), 3500); };
 
@@ -121,7 +124,8 @@ export default function PettyCashCategory() {
 
       {/* Hero Header */}
       <PageHero>
-
+
+
             <div className="min-w-0">
               <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">Kategori Petty Cash</h1>
               <p className="mt-3 text-sm leading-6 text-white/75 sm:text-base">
@@ -164,13 +168,14 @@ export default function PettyCashCategory() {
                 <SortTh col="name" label="Nama" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
                 <SortTh col="label" label="Label" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
                 <SortTh col="flow_type" label="Alur" sortBy={sortBy} sortDir={sortDir} onSort={handleSort} />
+                <th className="px-4 py-3 text-center">Item Turunan</th>
                 <th className="px-4 py-3 text-center">Status</th>
                 <th className="px-4 py-3 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {loading ? Array.from({ length: 4 }).map((_, i) => <tr key={i}><td colSpan={7} className="px-4 py-4"><div className="h-3.5 bg-slate-200 rounded animate-pulse" /></td></tr>) : data.length === 0 ? (
-                <tr><td colSpan={7} className="px-4 py-12 text-center text-slate-400">Tidak ada data kategori petty cash</td></tr>
+              {loading ? Array.from({ length: 4 }).map((_, i) => <tr key={i}><td colSpan={8} className="px-4 py-4"><div className="h-3.5 bg-slate-200 rounded animate-pulse" /></td></tr>) : data.length === 0 ? (
+                <tr><td colSpan={8} className="px-4 py-12 text-center text-slate-400">Tidak ada data kategori petty cash</td></tr>
               ) : data.map((item, idx) => (
                 <tr key={item.id} className="hover:bg-slate-50/80">
                   <td className="px-4 py-3.5 text-center text-slate-400">{idx + 1}</td>
@@ -178,6 +183,18 @@ export default function PettyCashCategory() {
                   <td className="px-4 py-3.5 font-semibold text-slate-800">{item.name}</td>
                   <td className="px-4 py-3.5 text-slate-600">{item.label}</td>
                   <td className="px-4 py-3.5"><FlowBadge flowType={item.flow_type} /></td>
+                  <td className="px-4 py-3.5 text-center">
+                    {item.flow_type === "Masuk" ? <span className="text-slate-300">—</span> : (
+                      <button type="button" onClick={() => setItemsTarget(item)} title="Kelola item turunan"
+                        className={cn("inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition",
+                          Number(item.item_count) > 0
+                            ? "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                            : "border-dashed border-slate-300 bg-white text-slate-400 hover:border-indigo-300 hover:text-indigo-600")}>
+                        <HiOutlineCube className="h-3.5 w-3.5" />
+                        {Number(item.item_count) > 0 ? `${item.item_count} item` : "Atur item"}
+                      </button>
+                    )}
+                  </td>
                   <td className="px-4 py-3.5 text-center"><StatusBadge isActive={item.is_active} /></td>
                   <td className="px-4 py-3.5 text-right">
                     <div className="inline-flex gap-1">
@@ -215,6 +232,32 @@ export default function PettyCashCategory() {
             </form>
           </div>
         </div>, document.body)}
+
+      {itemsTarget && (
+        <InventoryItemPickerModal
+          title="Item Turunan Petty Cash"
+          subtitle={itemsTarget.name}
+          note={<>Jika kategori ini punya item turunan, kasir POS wajib memilih item saat input petty cash.
+            Setelah disetujui, barang muncul di <b>Barang Masuk</b> outlet dan stok bertambah saat outlet mengonfirmasi.</>}
+          load={async () => {
+            const [all, mine] = await Promise.all([
+              api("/waschen/petty-cash-categories/inventory-items"),
+              api(`/waschen/petty-cash-categories/${itemsTarget.id}/items`),
+            ]);
+            return {
+              items: (all.data || []).map((i) => ({ ...i, usedIn: (i.categories || []).filter((n) => n !== itemsTarget.name) })),
+              selectedIds: (mine.data || []).map((i) => i.item_id),
+            };
+          }}
+          save={async (_c, ids) => {
+            const r = await api(`/waschen/petty-cash-categories/${itemsTarget.id}/items`, { method: "PUT", body: JSON.stringify({ item_ids: ids }) });
+            return r.message;
+          }}
+          onClose={() => setItemsTarget(null)}
+          onSaved={(msg) => { showToast(msg); setItemsTarget(null); loadData(true); }}
+          onError={(msg) => showToast(msg, "error")}
+        />
+      )}
 
       {deleteTarget && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">

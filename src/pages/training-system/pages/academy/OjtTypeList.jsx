@@ -172,7 +172,8 @@ export default function OjtTypeList({ mode = "master" }) {
                 </tr>
               ) : (
                 rows.map((row) => {
-                  const activeCount = row.subskills.filter((s) => s.is_active).length;
+                  // Sub-skill lama yang aktif ditambah indikator dari topik yang dicentang (Master Topik).
+                  const activeCount = row.subskills.filter((s) => s.is_active).length + row.indicators.length;
                   return (
                     <tr key={row.id} className="transition hover:bg-slate-50/50">
                       <td className="px-6 py-4">
@@ -180,9 +181,9 @@ export default function OjtTypeList({ mode = "master" }) {
                         {!isBatch && (
                           <p className="mt-1 text-xs text-slate-400">{row.training_name ? `Training: ${row.training_name}` : "Belum ditautkan ke jenis training"}</p>
                         )}
-                        {!isBatch && (activeCount === 0 || row.subskills.some((s) => s.is_active && !s.topic_id)) && (
+                        {!isBatch && activeCount === 0 && (
                           <p className="mt-1 text-xs text-amber-600">
-                            {activeCount === 0 ? "Belum bisa dipakai untuk batch OJT" : "Ada sub-skill aktif tanpa topik, belum bisa dipakai untuk batch OJT"}
+                            Belum bisa dipakai untuk batch OJT: centang topik yang punya indikator
                           </p>
                         )}
                       </td>
@@ -200,7 +201,7 @@ export default function OjtTypeList({ mode = "master" }) {
                             <HiOutlinePencilSquare className="h-4 w-4" /> {isBatch ? "Buka" : "Kelola"}
                           </button>
                           {!isBatch &&
-                            (row.subskills.length === 0 && row.batch_count === 0 ? (
+                            (row.subskills.length === 0 && row.topic_ids.length === 0 && row.batch_count === 0 ? (
                               <button type="button" onClick={() => removeType(row)} className={cn(ghostBtnCls, "text-rose-600")}>
                                 Hapus
                               </button>
