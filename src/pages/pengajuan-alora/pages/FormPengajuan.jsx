@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, apiUpload, assetUrl } from "../../../lib/api";
+import VendorOptions from "../components/VendorOptions";
+import { vendorKeyOf, splitVendorKey } from "../utils/vendorKey";
 import MultiSelectDropdown from "../components/MultiSelectDropdown";
 import {
     HiOutlineArrowLeft,
@@ -284,7 +286,7 @@ export default function FormPengajuan() {
                     // Vendor
                     vendor_mode: r.vendor_mode || "",
                     vendor: r.vendor || "",
-                    vendor_id: r.vendor_id || "",
+                    vendor_id: vendorKeyOf(r.vendor_source, r.vendor_id),
                     offline_desc: r.vendor_mode === "offline" ? (r.vendor || "") : "",
                     // Reimburse
                     bank_name: r.bank_name || emp?.bank_name || "",
@@ -404,7 +406,11 @@ export default function FormPengajuan() {
             if (form.vendor_mode) {
                 fd.append("vendor_mode", form.vendor_mode);
                 if (form.vendor_mode === "vendor") {
-                    if (form.vendor_id) fd.append("vendor_id", form.vendor_id);
+                    if (form.vendor_id) {
+                        const vk = splitVendorKey(form.vendor_id);
+                        fd.append("vendor_id", vk.id);
+                        fd.append("vendor_source", vk.source);
+                    }
                     if (form.vendor.trim()) fd.append("vendor", form.vendor.trim());
                 }
                 if (form.vendor_mode === "offline") {
@@ -817,7 +823,7 @@ export default function FormPengajuan() {
                                         <select className={inputCls} value={form.vendor_id}
                                             onChange={e => {
                                                 const val = e.target.value;
-                                                const found = vendors.find(v => String(v.vendor_id) === val);
+                                                const found = vendors.find(v => v.key === val);
                                                 setForm(p => ({
                                                     ...p,
                                                     vendor_id: val,
@@ -825,9 +831,7 @@ export default function FormPengajuan() {
                                                 }));
                                             }}>
                                             <option value="">— Pilih dari daftar (opsional) —</option>
-                                            {vendors.map(v => (
-                                                <option key={v.vendor_id} value={v.vendor_id}>{v.nama_vendor} ({v.kategori})</option>
-                                            ))}
+                                            <VendorOptions vendors={vendors} />
                                         </select>
                                     </div>
                                     <div className="sm:col-span-2">

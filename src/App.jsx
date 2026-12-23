@@ -13,7 +13,7 @@ import MasterJobLevel from "./pages/master-data-superapp/components/MasterJobLev
 import MasterPosition from "./pages/master-data-superapp/components/MasterPosition";
 import MasterReligion from "./pages/master-data-superapp/components/MasterReligion";
 import MasterSatuan from "./pages/master-data-superapp/components/MasterSatuan";
-import MasterVendor from "./pages/master-data-superapp/components/MasterVendor";
+import VendorPage from "./pages/warehouse-management-system/pages/VendorPage";
 import Login from "./pages/auth/Login";
 import Portal from "./pages/portal";
 import Profile from "./pages/profile";
@@ -84,10 +84,6 @@ import KurangKirimLinen from "./pages/linen-transaction/components/KurangKirimLi
 import BastLinenSewa from "./pages/linen-transaction/components/BastLinenSewa";
 import KaryawanIKM from "./pages/karyawan-ikm";
 import KaryawanIKMDetail from "./pages/karyawan-ikm/[id]";
-import OperationalAlora from "./pages/operational-alora";
-import DashboardOperasional from "./pages/operational-alora/components/DashboardOperasional";
-import QualityCheckOC from "./pages/operational-alora/components/QualityCheck";
-import ChemicalTreatmentOC from "./pages/operational-alora/components/ChemicalTreatment";
 import ComplaintManagement from "./pages/complaint-management";
 import DashboardKomplain from "./pages/complaint-management/components/DashboardKomplain";
 import DaftarKomplain from "./pages/complaint-management/components/DaftarKomplain";
@@ -169,8 +165,12 @@ import DepositDataPage from "./pages/my-waschen/components/Customers/DepositData
 import DailyReportPage from "./pages/my-waschen/components/Transaction/DailyReport";
 import CashDepositPage from "./pages/my-waschen/components/Transaction/CashDeposit";
 import NotaSettings from "./pages/my-waschen/components/MasterData/NotaSettings";
-import InventoryPage from "./pages/my-waschen/components/Inventory/InventoryPage";
-import DashboardInventory from "./pages/my-waschen/components/Inventory/DashboardInventory";
+import WaschenMaster from "./pages/warehouse-management-system/pages/WaschenMaster";
+import WarehouseManagementSystem from "./pages/warehouse-management-system";
+import WarehouseAlora from "./pages/warehouse-management-system/pages/WarehouseAlora";
+import UnitComingSoon from "./pages/warehouse-management-system/pages/UnitComingSoon";
+import WaschenStock from "./pages/warehouse-management-system/pages/WaschenStock";
+import WaschenReport from "./pages/warehouse-management-system/pages/WaschenReport";
 import AbsensiWaschen from "./pages/my-waschen/components/HRIS/Absensi";
 import PerizinanWaschen from "./pages/my-waschen/components/HRIS/Perizinan";
 import KasbonWaschen from "./pages/my-waschen/components/HRIS/Kasbon";
@@ -320,7 +320,7 @@ export default function App() {
           <Route path="master-position" element={<MasterPosition />} />
           <Route path="master-religion" element={<MasterReligion />} />
           <Route path="master-satuan" element={<MasterSatuan />} />
-          <Route path="master-vendor" element={<MasterVendor />} />
+          <Route path="master-vendor" element={<Navigate to="/warehouse-management-system/vendor" replace />} />
         </Route>
 
         {/* ── Legacy redirects ── */}
@@ -585,18 +585,10 @@ export default function App() {
           }
         />
 
-        {/* ── Operational Alora ── */}
-        <Route
-          element={
-            <ProtectedRoute user={user} allowedRoles={appRoles["/operational-alora-group"]}>
-              <OperationalAlora />
-            </ProtectedRoute>
-          }
-        >
-          <Route path="/operational-alora-group" element={<DashboardOperasional />} />
-          <Route path="/quality-check-oc" element={<QualityCheckOC />} />
-          <Route path="/chemical-treatment-oc" element={<ChemicalTreatmentOC />} />
-        </Route>
+        {/* Operational Control dihapus 2026-12-23 — link lama ke Portal */}
+        <Route path="/operational-alora-group" element={<Navigate to="/portal" replace />} />
+        <Route path="/quality-check-oc" element={<Navigate to="/portal" replace />} />
+        <Route path="/chemical-treatment-oc" element={<Navigate to="/portal" replace />} />
 
         <Route path="/" element={<Navigate to={user ? "/portal" : "/login"} />} />
         <Route path="*" element={<Navigate to={user ? "/portal" : "/login"} />} />
@@ -789,8 +781,30 @@ export default function App() {
           <Route path="/my-waschen/master/nota-settings" element={<NotaSettings />} />
           <Route path="/my-waschen/master/day-off-policy" element={<DayOffPolicyMaster />} />
           <Route path="/my-waschen/master/absen-shift" element={<MasterAbsenShift />} />
-          <Route path="/my-waschen/inventory/dashboard" element={<DashboardInventory />} />
-          <Route path="/my-waschen/inventory" element={<InventoryPage />} />
+          {/* Inventory pindah ke aplikasi Warehouse Management System — URL lama diarahkan */}
+          <Route path="/my-waschen/inventory/dashboard" element={<Navigate to="/warehouse-management-system/waschen/laporan" replace />} />
+          <Route path="/my-waschen/inventory" element={<Navigate to="/warehouse-management-system/waschen" replace />} />
+        </Route>
+
+        {/* Warehouse Management System — aplikasi Portal (agent/WarehouseWaschen.md) */}
+        <Route element={<ProtectedRoute user={user} allowedRoles={appRoles["/warehouse-management-system"]}><WarehouseManagementSystem /></ProtectedRoute>}>
+          <Route path="/warehouse-management-system" element={<Navigate to="/warehouse-management-system/warehouse-alora" replace />} />
+          <Route path="/warehouse-management-system/warehouse-alora" element={<WarehouseAlora />} />
+          <Route path="/warehouse-management-system/master-vendor" element={<Navigate to="/warehouse-management-system/vendor" replace />} />
+          <Route path="/warehouse-management-system/vendor" element={<VendorPage unit="alora" />} />
+          <Route path="/warehouse-management-system/waschen/vendor" element={<VendorPage unit="waschen" />} />
+          <Route path="/warehouse-management-system/ikm/vendor" element={<VendorPage unit="ikm" />} />
+          <Route path="/warehouse-management-system/cleanox/vendor" element={<VendorPage unit="cleanox" />} />
+          <Route path="/warehouse-management-system/waschen" element={<WaschenStock />} />
+          <Route path="/warehouse-management-system/waschen/laporan" element={<WaschenReport />} />
+          <Route path="/warehouse-management-system/waschen/master" element={<WaschenMaster />} />
+          <Route path="/warehouse-management-system/waschen/dashboard" element={<Navigate to="/warehouse-management-system/waschen/laporan" replace />} />
+          <Route path="/warehouse-management-system/ikm" element={<UnitComingSoon title="PT Intersolusi Karya Mandiri" page="Stok Outlet" tone="ikm" />} />
+          <Route path="/warehouse-management-system/ikm/laporan" element={<UnitComingSoon title="PT Intersolusi Karya Mandiri" page="Laporan Periode" tone="ikm" />} />
+          <Route path="/warehouse-management-system/ikm/master" element={<UnitComingSoon title="PT Intersolusi Karya Mandiri" page="Master Item" tone="ikm" />} />
+          <Route path="/warehouse-management-system/cleanox" element={<UnitComingSoon title="PT Cleanox Alora Indonesia" page="Stok Outlet" tone="cleanox" />} />
+          <Route path="/warehouse-management-system/cleanox/laporan" element={<UnitComingSoon title="PT Cleanox Alora Indonesia" page="Laporan Periode" tone="cleanox" />} />
+          <Route path="/warehouse-management-system/cleanox/master" element={<UnitComingSoon title="PT Cleanox Alora Indonesia" page="Master Item" tone="cleanox" />} />
         </Route>
 
         {/* ── Training Management System ── */}

@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, assetUrl, BASE_URL } from "../../../lib/api";
+import VendorOptions from "./VendorOptions";
+import { vendorKeyOf, splitVendorKey } from "../utils/vendorKey";
 import MultiSelectDropdown from "./MultiSelectDropdown";
+import PayItemsEditor from "./PayItemsEditor";
+import { prItemsToRows, rowsToPrItemsPayload } from "../utils/payItems";
 import {
     HiOutlineDocumentPlus,
     HiOutlineCreditCard,
@@ -528,6 +532,7 @@ export default function PengajuanDetailModal({
     const [payClassSplits, setPayClassSplits] = useState({}); // { [id]: nominal terformat }
     const [payAlloc, setPayAlloc] = useState({}); // { "class:company:outlet": nominal terformat }
     const [payQty, setPayQty] = useState({}); // { "company:outlet": qty } — qty per outlet
+    const [payItems, setPayItems] = useState([]); // Item Pembelian (WMS) → Warehouse Alora
     const [payNote, setPayNote] = useState("");
     const [payFiles, setPayFiles] = useState([]); // multi-file array
     const [payMethod, setPayMethod] = useState(""); // 'cash' | 'kredit'
@@ -593,7 +598,7 @@ export default function PengajuanDetailModal({
             setGaInvoiceFile(null);
             setClassificationList([]);
             setFinOpen(false); setFinNote("");
-            setPayOpen(false); setPayClass([]); setPayClassSplits({}); setPayAlloc({}); setPayQty({}); setPayNote(""); setPayFiles([]);
+            setPayOpen(false); setPayClass([]); setPayClassSplits({}); setPayAlloc({}); setPayQty({}); setPayItems([]); setPayNote(""); setPayFiles([]);
             setPayMethod(""); setPayTV(""); setPayTU(""); setPayNB(""); setPayAdminFee(""); setPayPaidAt("");
             setCompleteOpen(false); setInvoiceFile(null);
             setEditPayOpen(false);
@@ -694,7 +699,11 @@ export default function PengajuanDetailModal({
             if (gaNote) fd.append("ga_note", gaNote);
             if (gaVendorMode) fd.append("vendor_mode", gaVendorMode);
             if (gaVendorMode === "vendor") {
-                if (gaVendorId) fd.append("vendor_id", gaVendorId);
+                if (gaVendorId) {
+                    const vk = splitVendorKey(gaVendorId);
+                    fd.append("vendor_id", vk.id);
+                    fd.append("vendor_source", vk.source);
+                }
                 if (gaVendor) fd.append("vendor", gaVendor);
             } else if (gaVendorMode === "link") {
                 if (gaLinkUrl) fd.append("link_url", gaLinkUrl);
@@ -818,8 +827,19 @@ export default function PengajuanDetailModal({
         return "";
     };
 
+    // Item Pembelian (WMS): terkunci bila ada item yang sudah Diterima/Ditolak Warehouse
+    const payItemsLocked = (data?.items || []).some(i => i.wh_status && i.wh_status !== "Menunggu");
+    const payItemsError = () => {
+        if (payItemsLocked) return "";
+        if (payItems.some(r => !r.item_id)) return "Pilih item pada setiap baris Item Pembelian (atau hapus barisnya)";
+        if (payItems.some(r => !(Number(String(r.qty).replace(",", ".")) > 0))) return "Qty Item Pembelian wajib lebih dari 0";
+        return "";
+    };
+
     const doPayment = async () => {
         if (!payClassification.length) return showToast("error", "Klasifikasi wajib dipilih");
+        const itemErr = payItemsError();
+        if (itemErr) return showToast("error", itemErr);
         if (!payMethod) return showToast("error", "Metode pembayaran wajib dipilih");
         if (payMethod === "kredit" && (!payTerminValue || !payTerminUnit)) return showToast("error", "Termin wajib diisi untuk kredit");
         if (!payFiles.length) return showToast("error", "Bukti pembayaran wajib dilampirkan");
@@ -832,6 +852,7 @@ export default function PengajuanDetailModal({
             fd.append("classification_splits", JSON.stringify(buildSplitPayload()));
             if (payTargets.length > 1) fd.append("allocations", JSON.stringify(buildAllocationPayload()));
             if (qtyActive) fd.append("allocation_qty", JSON.stringify(buildQtyPayload()));
+            fd.append("items", JSON.stringify(rowsToPrItemsPayload(payItems)));
             fd.append("payment_method", payMethod);
             if (payMethod === "kredit") {
                 fd.append("termin_value", payTerminValue);
@@ -870,6 +891,8 @@ export default function PengajuanDetailModal({
         if (!payClassification.length) return showToast("error", "Klasifikasi wajib dipilih");
         const allocErr = allocationMismatch();
         if (allocErr) return showToast("error", allocErr);
+        const itemErr = payItemsError();
+        if (itemErr) return showToast("error", itemErr);
 
         setActing(true);
         try {
@@ -883,6 +906,7 @@ export default function PengajuanDetailModal({
                     classification_splits: buildSplitPayload(),
                     allocations: payTargets.length > 1 ? buildAllocationPayload() : [],
                     allocation_qty: buildQtyPayload(),
+                    ...(payItemsLocked ? {} : { items: rowsToPrItemsPayload(payItems) }),
                 })
             });
             showToast("success", "Info pembayaran berhasil diperbarui");
@@ -991,7 +1015,7 @@ export default function PengajuanDetailModal({
         if (isEdit && data.vendor_mode !== "link" && data.vendor) {
             setGaVendorMode("vendor");
             setGaVendor(data.vendor);
-            setGaVendorId(data.vendor_id ? String(data.vendor_id) : "");
+            setGaVendorId(vendorKeyOf(data.vendor_source, data.vendor_id));
         } else if (data.link_url || data.link_title) {
             // Pre-fill link dari data pengajuan / hasil review sebelumnya
             setGaVendorMode("link");
@@ -1444,6 +1468,7 @@ export default function PengajuanDetailModal({
                                                              .map(a => [qtyKey(a.company_id, a.outlet_id), String(Number(a.qty))])
                                                      ));
                                                      setPayMethod(data.payment_method || "");
+                                                     setPayItems(prItemsToRows(data.items));
                                                      api("/pengajuan/classifications").then(r => setClassificationList(r.data || [])).catch(() => {});
                                                  }} className="text-xs text-cyan-600 hover:text-cyan-700 font-semibold hover:underline">
                                                      Edit Info
@@ -1511,9 +1536,15 @@ export default function PengajuanDetailModal({
                                                          onQtyChange={setPayQty}
                                                          prQty={prQty}
                                                          totalNominal={Number(stripRupiah(payNominalBayar)) || 0} />
+                                                     <PayItemsEditor
+                                                         classIds={payClassification}
+                                                         classOptions={classificationList}
+                                                         value={payItems}
+                                                         onChange={setPayItems}
+                                                         locked={payItemsLocked} />
                                                  </div>
                                                  <div className="sm:col-span-2 flex justify-end gap-2 pt-2 border-t border-slate-100">
-                                                     <button onClick={() => { setEditPayOpen(false); setPayNB(""); setPayAdminFee(""); setPayClass([]); setPayClassSplits({}); setPayAlloc({}); setPayQty({}); setPayMethod(""); }}
+                                                     <button onClick={() => { setEditPayOpen(false); setPayNB(""); setPayAdminFee(""); setPayClass([]); setPayClassSplits({}); setPayAlloc({}); setPayQty({}); setPayItems([]); setPayMethod(""); }}
                                                          className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 transition" disabled={acting}>
                                                          Batal
                                                      </button>
@@ -1571,6 +1602,34 @@ export default function PengajuanDetailModal({
                                                          </div>
                                                      )}
                                                  </div>
+                                                 {(data.items || []).length > 0 && (
+                                                     <div className="col-span-2">
+                                                         <p className="text-[11px] text-slate-400 uppercase">Item Pembelian → Warehouse Alora</p>
+                                                         <div className="mt-1 divide-y divide-slate-100 rounded-lg border border-slate-200">
+                                                             {data.items.map(it => {
+                                                                 const tone = it.wh_status === "Diterima"
+                                                                     ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                                     : it.wh_status === "Ditolak"
+                                                                         ? "border-rose-200 bg-rose-50 text-rose-700"
+                                                                         : "border-amber-200 bg-amber-50 text-amber-700";
+                                                                 return (
+                                                                     <div key={it.id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]">
+                                                                         <span className="min-w-0 truncate text-slate-700">
+                                                                             <b>{it.item_name}</b> · {fmtQty(it.qty)} {it.unit || ""}
+                                                                             {it.unit_price != null && <span className="text-slate-400"> × {formatRp(it.unit_price)}</span>}
+                                                                             {it.wh_status === "Diterima" && Number(it.qty_received) !== Number(it.qty) && (
+                                                                                 <span className="ml-1 text-amber-600">(diterima {fmtQty(it.qty_received)})</span>
+                                                                             )}
+                                                                         </span>
+                                                                         <span className={`shrink-0 rounded-md border px-1.5 py-0.5 font-semibold ${tone}`}>
+                                                                             {it.wh_status === "Menunggu" ? "Menunggu Diterima" : it.wh_status}
+                                                                         </span>
+                                                                     </div>
+                                                                 );
+                                                             })}
+                                                         </div>
+                                                     </div>
+                                                 )}
                                              </div>
                                          )}
                                      </div>
@@ -1813,16 +1872,14 @@ export default function PengajuanDetailModal({
                                                         const val = e.target.value;
                                                         setGaVendorId(val);
                                                         if (val) {
-                                                            const found = vendorList.find(v => String(v.vendor_id) === val);
+                                                            const found = vendorList.find(v => v.key === val);
                                                             if (found) setGaVendor(found.nama_vendor);
                                                         } else {
                                                             setGaVendor("");
                                                         }
                                                     }}>
                                                     <option value="">— Pilih dari daftar (opsional) —</option>
-                                                    {vendorList.map(v => (
-                                                        <option key={v.vendor_id} value={v.vendor_id}>{v.nama_vendor} ({v.kategori})</option>
-                                                    ))}
+                                                    <VendorOptions vendors={vendorList} />
                                                 </select>
                                                 <input className="w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-violet-200"
                                                     value={gaVendor} onChange={e => { setGaVendor(e.target.value); if (gaVendorId) setGaVendorId(""); }}
@@ -2013,6 +2070,11 @@ export default function PengajuanDetailModal({
                                                 onQtyChange={setPayQty}
                                                 prQty={prQty}
                                                 totalNominal={Number(stripRupiah(payNominalBayar)) || 0} />
+                                            <PayItemsEditor
+                                                classIds={payClassification}
+                                                classOptions={classificationList}
+                                                value={payItems}
+                                                onChange={setPayItems} />
                                         </div>
                                         {payMethod === "kredit" && (
                                             <>

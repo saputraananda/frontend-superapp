@@ -19,7 +19,16 @@ import {
     HiOutlineChevronUpDown,
     HiOutlineArrowUp,
     HiOutlineArrowDown,
+    HiOutlineCube,
 } from "react-icons/hi2";
+import InventoryItemPickerModal from "../../../components/InventoryItemPickerModal";
+
+// Unit bisnis pemilik item turunan. Baru Waschen Laundry yang berjalan (WMS, 2026-12-22).
+const ITEM_COMPANIES = [
+    { id: 5, label: "Waschen Laundry", ready: true },
+    { id: 2, label: "PT Intersolusi Karya Mandiri", ready: false },
+    { id: 3, label: "PT Cleanox Alora Indonesia", ready: false },
+];
 
 function cn(...c) { return c.filter(Boolean).join(" "); }
 
@@ -33,6 +42,7 @@ const FILTERS = [
     { key: "active",   label: "Aktif" },
     { key: "inactive", label: "Nonaktif" },
     { key: "unused",   label: "Belum Dipakai" },
+    { key: "noitem",   label: "Tanpa Item" },
 ];
 
 function Toast({ toast }) {
@@ -117,6 +127,9 @@ export default function MasterClassification() {
     const [confirmRow, setConfirmRow] = useState(null);
     const [deleting, setDeleting] = useState(false);
 
+    // item turunan (WMS)
+    const [itemsRow, setItemsRow] = useState(null);
+
     const showToast = (type, message) => {
         setToast({ type, message });
         setTimeout(() => setToast(null), 3500);
@@ -156,6 +169,7 @@ export default function MasterClassification() {
             if (filter === "active"   && Number(r.is_active) !== 1) return false;
             if (filter === "inactive" && Number(r.is_active) === 1) return false;
             if (filter === "unused"   && Number(r.usage_count) > 0) return false;
+            if (filter === "noitem"   && Number(r.item_count) > 0) return false;
             return true;
         });
 
@@ -163,6 +177,9 @@ export default function MasterClassification() {
         return [...list].sort((a, b) => {
             if (sort.key === "usage") {
                 return ((Number(a.usage_count) || 0) - (Number(b.usage_count) || 0)) * dir;
+            }
+            if (sort.key === "items") {
+                return ((Number(a.item_count) || 0) - (Number(b.item_count) || 0)) * dir;
             }
             if (sort.key === "status") {
                 return ((Number(a.is_active) || 0) - (Number(b.is_active) || 0)) * dir;
@@ -334,7 +351,7 @@ export default function MasterClassification() {
                     </div>
                 </div>
                 <div className="overflow-x-auto">
-                    <table className="w-full min-w-[620px] text-sm">
+                    <table className="w-full min-w-[760px] text-sm">
                         <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
                             <tr>
                                 <th className="w-14 px-4 py-3 text-center font-semibold">No</th>
@@ -344,6 +361,9 @@ export default function MasterClassification() {
                                 <th className="w-32 px-4 py-3 text-center font-semibold">
                                     <SortButton label="Dipakai" col="usage" sort={sort} onSort={toggleSort} align="center" />
                                 </th>
+                                <th className="w-36 px-4 py-3 text-center font-semibold">
+                                    <SortButton label="Item Turunan" col="items" sort={sort} onSort={toggleSort} align="center" />
+                                </th>
                                 <th className="w-28 px-4 py-3 text-center font-semibold">
                                     <SortButton label="Status" col="status" sort={sort} onSort={toggleSort} align="center" />
                                 </th>
@@ -352,10 +372,10 @@ export default function MasterClassification() {
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                             {loading && (
-                                <tr><td colSpan={5} className="px-4 py-12 text-center text-sm text-slate-400">Memuat...</td></tr>
+                                <tr><td colSpan={6} className="px-4 py-12 text-center text-sm text-slate-400">Memuat...</td></tr>
                             )}
                             {!loading && paged.length === 0 && (
-                                <tr><td colSpan={5} className="px-4 py-12 text-center text-sm text-slate-400">
+                                <tr><td colSpan={6} className="px-4 py-12 text-center text-sm text-slate-400">
                                     {rows.length ? "Tidak ada klasifikasi yang cocok" : "Belum ada klasifikasi"}
                                 </td></tr>
                             )}
@@ -384,6 +404,17 @@ export default function MasterClassification() {
                                                 used ? "bg-indigo-50 text-indigo-700" : "bg-slate-50 text-slate-400")}>
                                                 {used}
                                             </span>
+                                        </td>
+                                        <td className="px-4 py-3 text-center">
+                                            <button type="button" onClick={() => setItemsRow(row)}
+                                                title="Kelola item turunan"
+                                                className={cn("inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition",
+                                                    Number(row.item_count) > 0
+                                                        ? "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                                                        : "border-dashed border-slate-300 bg-white text-slate-400 hover:border-indigo-300 hover:text-indigo-600")}>
+                                                <HiOutlineCube className="h-3.5 w-3.5" />
+                                                {Number(row.item_count) > 0 ? `${row.item_count} item` : "Atur item"}
+                                            </button>
                                         </td>
                                         <td className="px-4 py-3 text-center">
                                             <span className={cn("rounded-md border px-2 py-0.5 text-[11px] font-semibold",
@@ -505,6 +536,41 @@ export default function MasterClassification() {
                     </div>
                 </div>,
                 document.body
+            )}
+
+            {itemsRow && (
+                <InventoryItemPickerModal
+                    title="Item Turunan"
+                    subtitle={toTitleCase(itemsRow.classification_name)}
+                    note={<>Item yang dicentang muncul saat Finance membayar pengajuan dengan klasifikasi ini,
+                        lalu barangnya otomatis masuk <b>Warehouse Alora</b> sebagai "Menunggu Diterima".</>}
+                    companies={ITEM_COMPANIES}
+                    load={async (companyId) => {
+                        const [all, mine] = await Promise.all([
+                            api(`/pengajuan/master-classification/inventory-items?company_id=${companyId}`),
+                            api(`/pengajuan/master-classification/${itemsRow.id}/items`),
+                        ]);
+                        return {
+                            items: (all.data || []).map(i => ({
+                                ...i,
+                                usedIn: (i.classifications || []).filter(n => n !== itemsRow.classification_name),
+                            })),
+                            selectedIds: (mine.data || [])
+                                .filter(i => Number(i.company_id) === companyId)
+                                .map(i => i.item_id),
+                        };
+                    }}
+                    save={async (companyId, ids) => {
+                        const r = await api(`/pengajuan/master-classification/${itemsRow.id}/items`, {
+                            method: "PUT",
+                            body: JSON.stringify({ company_id: companyId, item_ids: ids }),
+                        });
+                        return r.message;
+                    }}
+                    onClose={() => setItemsRow(null)}
+                    onSaved={(msg) => { showToast("success", msg); setItemsRow(null); load(); }}
+                    onError={(msg) => showToast("error", msg)}
+                />
             )}
 
             {/* ── Konfirmasi hapus / nonaktifkan (portal ke document.body) ── */}
