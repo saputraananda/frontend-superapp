@@ -91,7 +91,7 @@ function ItemModal({ item, units, onClose, onDone, onError, outlets }) {
   };
 
   return (
-    <WhModal title={isEdit ? "Edit Item" : "Item Baru"} subtitle={isEdit ? item.code : undefined} icon={HiOutlineCube} tone="violet"
+    <WhModal title={isEdit ? "Edit Item" : "Item Baru"} subtitle={isEdit ? item.name : undefined} icon={HiOutlineCube} tone="violet"
       busy={busy} onClose={onClose}
       footer={<>
         <BtnSecondary onClick={onClose} disabled={busy}>Batal</BtnSecondary>
@@ -297,7 +297,6 @@ export default function WaschenMaster() {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-semibold text-slate-800">{i.name}</p>
-          <p className="text-[11px] text-slate-400">{i.code}</p>
         </div>
         {statusChip(i)}
       </div>
@@ -354,7 +353,6 @@ export default function WaschenMaster() {
               <td className={cn(TD, "tabular-nums text-slate-400")}>{idx + 1}</td>
               <td className={TD}>
                 <p className="font-semibold text-slate-800">{i.name}</p>
-                <p className="text-[11px] text-slate-400">{i.code}</p>
               </td>
               <td className={cn(TD, "text-slate-600")}>{i.unit || "—"}</td>
               <td className={cn(TD, "text-xs text-slate-500")}>{teamLabel(i.owner_role) || "—"}</td>

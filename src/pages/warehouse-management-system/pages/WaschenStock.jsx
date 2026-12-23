@@ -173,7 +173,7 @@ export default function WaschenStock() {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-semibold text-slate-800">{r.item_name}</p>
-          <p className="text-xs text-slate-400">{r.item_code} · min {fmtQty(r.min_stock)}</p>
+          <p className="text-xs text-slate-400">min {fmtQty(r.min_stock)}</p>
         </div>
         <SoButton onClick={() => setSoRow(r)} />
       </div>
@@ -243,7 +243,6 @@ export default function WaschenStock() {
                   {r.item_name}
                   <HiOutlineChevronRight className="h-3.5 w-3.5 text-slate-300 group-hover:text-[#5f1340]" />
                 </p>
-                <p className="text-[11px] text-slate-400">{r.item_code}</p>
               </td>
               <td className={cn(TD, "whitespace-nowrap")}><StockCell r={r} /></td>
               <td className={cn(TD, "tabular-nums text-slate-500")}>{fmtQty(r.min_stock)}</td>

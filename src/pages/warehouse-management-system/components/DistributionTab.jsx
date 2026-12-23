@@ -65,7 +65,7 @@ function CancelButton({ onClick, full }) {
   );
 }
 
-/** Distribusi Warehouse Alora → outlet. Status per kiriman (outlet × item). */
+/** Distribusi Warehouse Alora → outlet / unit bisnis. Status per kiriman (tujuan × item). */
 export default function DistributionTab({ onToast, onChanged, reloadKey, liveKey }) {
   const [status, setStatus] = useState("Dikirim");
   const [search, setSearch] = useState("");
@@ -104,10 +104,10 @@ export default function DistributionTab({ onToast, onChanged, reloadKey, liveKey
   const head = [
     { label: "No", className: "w-12" },
     { label: "Distribusi" },
-    { label: "Outlet" },
+    { label: "Tujuan" },
     { label: "Item" },
     { label: "Qty Kirim" },
-    ...(sent ? [{ label: "Aksi" }] : [{ label: "Diterima" }, { label: status === "Dibatalkan" ? "Dibatalkan" : "Outlet" }]),
+    ...(sent ? [{ label: "Aksi" }] : [{ label: "Diterima" }, { label: status === "Dibatalkan" ? "Dibatalkan" : "Penerima" }]),
   ];
 
   const cards = loading ? <CardMessage loading /> : rows.length === 0 ? <CardMessage text={emptyText} /> : rows.map((r) => (
@@ -135,7 +135,7 @@ export default function DistributionTab({ onToast, onChanged, reloadKey, liveKey
         <Segmented value={status} onChange={(k) => { setStatus(k); setPage(1); }}
           options={STATUS.map((s) => ({ ...s, count: s.key === "Dikirim" ? counts.Dikirim : 0 }))} />
         <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
-          <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Cari no / item / outlet..." className="flex-1" />
+          <SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Cari no / item / tujuan..." className="flex-1" />
           <button type="button" onClick={() => setCreating(true)}
             className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#5f1340] px-3.5 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#4a0d31]">
             <HiOutlinePlus className="h-4 w-4" /> Buat Distribusi

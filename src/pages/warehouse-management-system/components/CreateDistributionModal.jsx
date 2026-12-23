@@ -4,11 +4,19 @@ import { api } from "../../../lib/api";
 import { WhModal, FieldLabel, BtnPrimary, BtnSecondary } from "./WhModal";
 import { cn, fmtQty, parseQty, cleanQtyInput, inputCls } from "../utils/whFormat";
 
+// Tujuan selain outlet Waschen (samakan dengan DEST_UNITS di backend whDistribution.controller.js)
+const DEST_UNITS = [
+  { key: "ikm", name: "PT Intersolusi Karya Mandiri" },
+  { key: "cleanox", name: "PT Cleanox Alora Indonesia" },
+];
+const unitKey = (k) => `unit:${k}`;
+
 let seq = 0;
 const newBlock = () => ({ key: ++seq, itemId: "", qty: {} });
 
 /**
- * Buat distribusi: per item, isi qty untuk satu atau beberapa outlet.
+ * Buat distribusi: per item, isi qty untuk satu atau beberapa outlet Waschen
+ * dan/atau unit bisnis lain (IKM, Cleanox — langsung keluar dari Warehouse).
  * Total per item tidak boleh melebihi stok Tersedia (dicek juga di server).
  */
 export default function CreateDistributionModal({ onClose, onDone, onError }) {
@@ -41,9 +49,11 @@ export default function CreateDistributionModal({ onClose, onDone, onError }) {
     const lines = blocks.flatMap((b) => (b.itemId
       ? Object.entries(b.qty)
         .filter(([, v]) => parseQty(v) > 0)
-        .map(([outletId, v]) => ({ item_id: Number(b.itemId), outlet_id: Number(outletId), qty: parseQty(v) }))
+        .map(([dest, v]) => (dest.startsWith("unit:")
+          ? { item_id: Number(b.itemId), dest_unit: dest.slice(5), qty: parseQty(v) }
+          : { item_id: Number(b.itemId), outlet_id: Number(dest), qty: parseQty(v) }))
       : []));
-    if (!lines.length) return onError("Pilih item dan isi qty minimal 1 outlet");
+    if (!lines.length) return onError("Pilih item dan isi qty minimal 1 tujuan");
     if (problems.some(Boolean)) return onError("Ada item yang qty-nya melebihi stok tersedia");
     setBusy(true);
     try {
@@ -62,7 +72,7 @@ export default function CreateDistributionModal({ onClose, onDone, onError }) {
   const usedIds = new Set(blocks.map((b) => String(b.itemId)).filter(Boolean));
 
   return (
-    <WhModal title="Buat Distribusi" subtitle="Warehouse Alora → outlet" icon={HiOutlineTruck} tone="sky"
+    <WhModal title="Buat Distribusi" subtitle="Warehouse Alora → outlet / unit bisnis" icon={HiOutlineTruck} tone="sky"
       size="max-w-2xl" busy={busy} onClose={onClose}
       footer={<>
         <BtnSecondary onClick={onClose} disabled={busy}>Batal</BtnSecondary>
@@ -99,7 +109,8 @@ export default function CreateDistributionModal({ onClose, onDone, onError }) {
 
                 {it && (
                   <>
-                    <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <p className="mt-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Outlet Waschen Laundry</p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {outlets.map((o) => (
                         <label key={o.id} className={cn("flex items-center gap-2 rounded-xl border px-3 py-2 transition",
                           parseQty(b.qty[o.id]) > 0 ? "border-sky-300 bg-sky-50/50" : "border-slate-200")}>
@@ -108,6 +119,22 @@ export default function CreateDistributionModal({ onClose, onDone, onError }) {
                             onChange={(e) => {
                               const v = cleanQtyInput(e.target.value);
                               patch(b.key, (x) => ({ ...x, qty: { ...x.qty, [o.id]: v } }));
+                            }}
+                            className="h-8 w-16 shrink-0 rounded-lg border border-slate-200 bg-white px-2 text-right text-sm tabular-nums outline-none focus:border-[#5f1340]" />
+                          <span className="w-9 shrink-0 truncate text-[11px] text-slate-400">{it.unit}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <p className="mt-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Unit bisnis lain</p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {DEST_UNITS.map((u) => (
+                        <label key={u.key} className={cn("flex items-center gap-2 rounded-xl border px-3 py-2 transition",
+                          parseQty(b.qty[unitKey(u.key)]) > 0 ? "border-violet-300 bg-violet-50/50" : "border-slate-200")}>
+                          <span className="min-w-0 flex-1 text-[13px] font-medium leading-tight text-slate-700" title={u.name}>{u.name}</span>
+                          <input value={b.qty[unitKey(u.key)] ?? ""} inputMode="decimal" placeholder="0"
+                            onChange={(e) => {
+                              const v = cleanQtyInput(e.target.value);
+                              patch(b.key, (x) => ({ ...x, qty: { ...x.qty, [unitKey(u.key)]: v } }));
                             }}
                             className="h-8 w-16 shrink-0 rounded-lg border border-slate-200 bg-white px-2 text-right text-sm tabular-nums outline-none focus:border-[#5f1340]" />
                           <span className="w-9 shrink-0 truncate text-[11px] text-slate-400">{it.unit}</span>
@@ -134,9 +161,12 @@ export default function CreateDistributionModal({ onClose, onDone, onError }) {
           <div>
             <FieldLabel>Catatan</FieldLabel>
             <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500}
-              placeholder="Opsional" className={cn(inputCls, "resize-none")} />
+              placeholder="Opsional — mis. penerima / lokasi di unit bisnis" className={cn(inputCls, "resize-none")} />
           </div>
-          <p className="text-[11px] text-slate-400">Stok Warehouse berkurang setelah outlet Approve penerimaan di POS.</p>
+          <p className="text-[11px] text-slate-400">
+            Outlet Waschen: stok Warehouse berkurang setelah outlet Approve penerimaan di POS.
+            Unit bisnis lain: stok Warehouse langsung berkurang saat dikirim (belum ada penerimaan di unit tersebut).
+          </p>
         </>
       )}
     </WhModal>

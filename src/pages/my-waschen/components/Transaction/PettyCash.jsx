@@ -124,7 +124,7 @@ function StatCell({ label, value, hint, valueClass }) {
 }
 
 const STATUS_FILTERS = ["Semua", "Pengajuan", "Disetujui", "Ditolak"];
-const EMPTY_FORM = { outletId: "", type: "Keluar", category: "", amount: "", unitPrice: "", qty: "1", description: "", isPettyCash: true };
+const EMPTY_FORM = { outletId: "", type: "Keluar", category: "", itemId: "", amount: "", unitPrice: "", qty: "1", description: "", isPettyCash: true };
 
 /** "3 × Rp 23.000" untuk Uang Keluar dengan qty ≠ 1. */
 function qtyBreakdown(row) {
@@ -301,6 +301,22 @@ export default function PettyCash() {
     return exists ? employees : [loggedInEmployee, ...employees];
   }, [employees, loggedInEmployee]);
 
+  // Item turunan kategori (WMS): dipilih admin di sini saat ACC, bukan di POS
+  const [catItems, setCatItems] = useState([]);
+  const editCategoryId = useMemo(() => {
+    const c = categories.find((x) => (x.label || x.name) === editForm.category || x.name === editForm.category);
+    return c?.id || null;
+  }, [categories, editForm.category]);
+  useEffect(() => {
+    if (!detailRow || editForm.type === "Masuk" || !editCategoryId) { setCatItems([]); return undefined; }
+    let alive = true;
+    api(`/waschen/petty-cash-categories/${editCategoryId}/items`)
+      .then((r) => { if (alive) setCatItems(r.data || []); })
+      .catch(() => { if (alive) setCatItems([]); });
+    return () => { alive = false; };
+  }, [detailRow, editForm.type, editCategoryId]);
+  const selectedCatItem = catItems.find((it) => String(it.item_id) === String(editForm.itemId));
+
   const categoryOptions = useMemo(() => {
     const labels = categories.map((c) => c.label || c.name).filter(Boolean);
     if (editForm.category && !labels.includes(editForm.category)) {
@@ -324,6 +340,7 @@ export default function PettyCash() {
       outletId: String(row.outletId || ""),
       type: row.type || "Keluar",
       category: row.category || "",
+      itemId: row.itemId ? String(row.itemId) : "",
       amount: String(row.amount ?? ""),
       // Uang Keluar: harga satuan × qty (data lama: qty 1, harga satuan = nominal)
       unitPrice: String(Math.round(Number(row.unitPrice ?? row.amount) || 0) || ""),
@@ -382,6 +399,7 @@ export default function PettyCash() {
         ...(editIsKeluar ? { unitPrice: Number(editForm.unitPrice), qty: Math.round(editQty * 100) / 100 } : {}),
         description: editForm.description.trim() || null,
         isPettyCash: editForm.isPettyCash !== false,
+        ...(editIsKeluar ? { itemId: catItems.length ? Number(editForm.itemId) || null : null } : {}),
       }),
     });
     return true;
@@ -409,9 +427,14 @@ export default function PettyCash() {
       showToast("error", "Petugas yang menyetujui wajib diisi");
       return;
     }
+    if (editIsKeluar && catItems.length && !editForm.itemId) {
+      showToast("error", "Pilih item barang yang dibeli sebelum menyetujui");
+      return;
+    }
     setSubmitting(true);
     try {
-      await saveEdit();
+      const saved = await saveEdit();
+      if (!saved) return;
       await api(`/waschen/petty-cash/${detailRow.id}/approve`, {
         method: "PATCH",
         body: JSON.stringify({ employeeId: Number(modalEmployeeId), approvalNotes: approveNote.trim() || null }),
@@ -975,7 +998,7 @@ export default function PettyCash() {
                       required
                       disabled={submitting}
                       value={editForm.category}
-                      onChange={(e) => setEditForm((p) => ({ ...p, category: e.target.value }))}
+                      onChange={(e) => setEditForm((p) => ({ ...p, category: e.target.value, itemId: "" }))}
                       className={INPUT_CLS}
                     >
                       <option value="">— Pilih kategori —</option>
@@ -984,6 +1007,25 @@ export default function PettyCash() {
                       ))}
                     </select>
                   </Field>
+
+                  {editIsKeluar && catItems.length > 0 && (
+                    <Field label="Item barang yang dibeli">
+                      <select
+                        disabled={submitting}
+                        value={editForm.itemId}
+                        onChange={(e) => setEditForm((p) => ({ ...p, itemId: e.target.value }))}
+                        className={cn(INPUT_CLS, !editForm.itemId && isPending && "border-amber-300 bg-amber-50/40")}
+                      >
+                        <option value="">— Pilih item —</option>
+                        {catItems.map((it) => (
+                          <option key={it.item_id} value={it.item_id}>{it.name}{it.unit ? ` (${it.unit})` : ""}</option>
+                        ))}
+                      </select>
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        Wajib dipilih sebelum disetujui. Setelah disetujui, barang masuk ke Barang Masuk outlet{selectedCatItem?.unit ? ` (qty dalam ${selectedCatItem.unit})` : ""}.
+                      </p>
+                    </Field>
+                  )}
 
                   <Field label="Keterangan">
                     <textarea
