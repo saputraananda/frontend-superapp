@@ -75,7 +75,7 @@ function RowAction({ r, onReceive, onReject, full = false }) {
 
 const total = (r) => (r.unit_price == null ? null : Number(r.qty) * Number(r.unit_price));
 
-/** Barang Masuk Warehouse Alora — dari pembayaran pengajuan (Finance pilih item turunan). */
+/** Barang Masuk Gudang Sentral — dari pembayaran pengajuan (Finance pilih item turunan). */
 export default function IncomingTab({ onToast, onChanged, reloadKey, liveKey }) {
   const [status, setStatus] = useState("Menunggu");
   const [search, setSearch] = useState("");
@@ -285,7 +285,7 @@ function ReceiveModal({ row, onClose, onDone, onError }) {
           placeholder="Mis. 1 pack rusak, sisa menyusul" className={cn(inputCls, "resize-none")} />
       </div>
       <PhotoInput file={photo} onChange={setPhoto} required />
-      <p className="text-[11px] text-slate-400">Stok Warehouse Alora bertambah sesuai qty diterima. Petugas & jam tercatat otomatis.</p>
+      <p className="text-[11px] text-slate-400">Stok Gudang Sentral bertambah sesuai qty diterima. Petugas & jam tercatat otomatis.</p>
     </WhModal>
   );
 }

@@ -5,7 +5,9 @@ import VendorOptions from "./VendorOptions";
 import { vendorKeyOf, splitVendorKey } from "../utils/vendorKey";
 import MultiSelectDropdown from "./MultiSelectDropdown";
 import PayItemsEditor from "./PayItemsEditor";
-import { prItemsToRows, rowsToPrItemsPayload } from "../utils/payItems";
+import { prItemsToRows, rowsToPrItemsPayload, gaItemsToRows, rowsToGaItemsPayload, gaItemsError, payPrefillFromGa } from "../utils/payItems";
+import GaItemsEditor from "./GaItemsEditor";
+import PurchaseItemsTable from "./PurchaseItemsTable";
 import {
     HiOutlineDocumentPlus,
     HiOutlineCreditCard,
@@ -497,6 +499,7 @@ export default function PengajuanDetailModal({
     // GA review state
     const [gaOpen, setGaOpen] = useState(false);
     const [gaQty, setGaQty] = useState("");
+    const [gaItemRows, setGaItemRows] = useState([]); // Item inventori pilihan GA
     const [gaMerk, setGaMerk] = useState("");
     const [gaVendor, setGaVendor] = useState("");
     const [gaNote, setGaNote] = useState("");
@@ -532,7 +535,7 @@ export default function PengajuanDetailModal({
     const [payClassSplits, setPayClassSplits] = useState({}); // { [id]: nominal terformat }
     const [payAlloc, setPayAlloc] = useState({}); // { "class:company:outlet": nominal terformat }
     const [payQty, setPayQty] = useState({}); // { "company:outlet": qty } — qty per outlet
-    const [payItems, setPayItems] = useState([]); // Item Pembelian (WMS) → Warehouse Alora
+    const [payItems, setPayItems] = useState([]); // Item Pembelian (WMS) → Gudang Sentral
     const [payNote, setPayNote] = useState("");
     const [payFiles, setPayFiles] = useState([]); // multi-file array
     const [payMethod, setPayMethod] = useState(""); // 'cash' | 'kredit'
@@ -691,9 +694,12 @@ export default function PengajuanDetailModal({
     };
 
     const doApproveGA = async () => {
+        const gaErr = gaItemsError(gaItemRows);
+        if (gaErr) return showToast("error", gaErr);
         setActing(true);
         try {
             const fd = new FormData();
+            fd.append("ga_items", JSON.stringify(rowsToGaItemsPayload(gaItemRows)));
             if (gaQty) fd.append("ga_qty", gaQty);
             if (gaMerk) fd.append("ga_merk", gaMerk);
             if (gaNote) fd.append("ga_note", gaNote);
@@ -832,6 +838,7 @@ export default function PengajuanDetailModal({
     const payItemsError = () => {
         if (payItemsLocked) return "";
         if (payItems.some(r => !r.item_id)) return "Pilih item pada setiap baris Item Pembelian (atau hapus barisnya)";
+        if (payItems.some(r => !payClassification.includes(String(r.classification_id)))) return "Pilih klasifikasi pada setiap baris Item Pembelian";
         if (payItems.some(r => !(Number(String(r.qty).replace(",", ".")) > 0))) return "Qty Item Pembelian wajib lebih dari 0";
         return "";
     };
@@ -1011,6 +1018,7 @@ export default function PengajuanDetailModal({
         setGaMerk((isEdit && data.ga_merk) || data.merk || "");
         setGaNote(isEdit ? (data.ga_note || "") : "");
         setGaInvoiceFile(null);
+        setGaItemRows(gaItemsToRows(data.ga_items));
         setGaVendorMode(""); setGaVendor(""); setGaVendorId(""); setGaLinkUrl(""); setGaLinkTitle("");
         if (isEdit && data.vendor_mode !== "link" && data.vendor) {
             setGaVendorMode("vendor");
@@ -1604,7 +1612,7 @@ export default function PengajuanDetailModal({
                                                  </div>
                                                  {(data.items || []).length > 0 && (
                                                      <div className="col-span-2">
-                                                         <p className="text-[11px] text-slate-400 uppercase">Item Pembelian → Warehouse Alora</p>
+                                                         <p className="text-[11px] text-slate-400 uppercase">Item Pembelian → Gudang Sentral</p>
                                                          <div className="mt-1 divide-y divide-slate-100 rounded-lg border border-slate-200">
                                                              {data.items.map(it => {
                                                                  const tone = it.wh_status === "Diterima"
@@ -1834,6 +1842,14 @@ export default function PengajuanDetailModal({
                                 </div>
                             )}
 
+                            {/* Item inventori pilihan GA — sebelum dibayar (sesudahnya tampil di Info Pembayaran) */}
+                            {!gaOpen && (data.ga_items || []).length > 0 && !(data.items || []).length && (
+                                <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
+                                    <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-indigo-700">Item Inventori (Pilihan GA)</p>
+                                    <PurchaseItemsTable items={data.ga_items} variant="plan" />
+                                </div>
+                            )}
+
                             {/* GA review panel */}
                             {gaOpen && (
                                 <div className="rounded-xl border-2 border-dashed border-violet-200 bg-violet-50/40 p-4 space-y-3">
@@ -1963,6 +1979,7 @@ export default function PengajuanDetailModal({
                                             })()}
                                         </div>
                                     </div>
+                                    <GaItemsEditor value={gaItemRows} onChange={setGaItemRows} />
                                     <div className="flex justify-end gap-2">
                                         <button onClick={() => setGaOpen(false)}
                                             className="rounded-lg border border-slate-200 px-4 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition">
@@ -2436,6 +2453,11 @@ export default function PengajuanDetailModal({
                                         if (isReimburse) {
                                             const exp = list.find(c => c.classification_name?.toLowerCase() === "expense");
                                             if (exp) setPayClass([String(exp.id)]);
+                                        } else if ((data.ga_items || []).length && !(data.items || []).length) {
+                                            // Isian awal dari item pilihan GA: klasifikasi = induk item
+                                            const pre = payPrefillFromGa(data.ga_items, list);
+                                            if (pre.classIds.length) setPayClass(pre.classIds);
+                                            setPayItems(pre.rows);
                                         }
                                     }).catch(() => {});
                                     if (isReimburse) { setPayMethod("cash"); }

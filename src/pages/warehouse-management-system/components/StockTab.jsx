@@ -4,11 +4,16 @@ import { api, apiUpload } from "../../../lib/api";
 import { WhModal, FieldLabel, PhotoInput, BtnPrimary, BtnSecondary } from "./WhModal";
 import StockHistoryModal from "./StockHistoryModal";
 import { WhTable, TableMessage, CardMessage, CardField, Toolbar, SearchBox } from "./WhTable";
-import { cn, fmtQty, fmtRp, fmtDateTime, parseQty, cleanQtyInput, inputCls, TD } from "../utils/whFormat";
+import { cn, fmtQty, fmtRp, fmtDateTime, fmtName, parseQty, cleanQtyInput, inputCls, TD } from "../utils/whFormat";
+import CutoffPeriodFilter from "../../my-waschen/components/CutoffPeriodFilter";
+import useCutoffPeriod from "../../my-waschen/hooks/useCutoffPeriod";
 
 const HEAD = [
   { label: "No", className: "w-14" },
   { label: "Item" },
+  { label: "Stok Awal" },
+  { label: "Stock In" },
+  { label: "SO" },
   { label: "Stok" },
   { label: "Dalam Pengiriman" },
   { label: "Tersedia" },
@@ -25,6 +30,22 @@ function Available({ value }) {
   );
 }
 
+/** SO terakhir di periode: qty hitung fisik, selisih, waktu & petugas. */
+function SoCell({ value }) {
+  if (!value) return <span className="text-slate-300">—</span>;
+  return (
+    <span className="block leading-tight">
+      <span className="font-semibold tabular-nums text-slate-800">{fmtQty(value.qty)}</span>
+      {value.diff ? (
+        <span className={cn("ml-1 text-[11px] font-semibold tabular-nums", value.diff < 0 ? "text-rose-600" : "text-emerald-600")}>
+          ({value.diff > 0 ? "+" : ""}{fmtQty(value.diff)})
+        </span>
+      ) : null}
+      <span className="mt-0.5 block text-[11px] text-slate-400">{fmtDateTime(value.at)}{value.by ? ` · ${fmtName(value.by).split(" ")[0]}` : ""}</span>
+    </span>
+  );
+}
+
 function SoButton({ onClick }) {
   return (
     <button type="button" onClick={(e) => { e.stopPropagation(); onClick(); }}
@@ -35,7 +56,7 @@ function SoButton({ onClick }) {
 }
 
 /**
- * Stok Warehouse Alora.
+ * Stok Gudang Sentral.
  * Dalam Pengiriman = sudah didistribusikan tapi belum di-Approve outlet (stok belum berkurang).
  * Tersedia = Stok − Dalam Pengiriman (yang boleh didistribusikan lagi).
  */
@@ -44,6 +65,8 @@ export default function StockTab({ onToast, onChanged, reloadKey, liveKey }) {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [onlyStock, setOnlyStock] = useState(true);
+  const cutoff = useCutoffPeriod();
+  const { dateFrom, dateTo } = cutoff;
   const [count, setCount] = useState(null);
   const [history, setHistory] = useState(null);
   const closeHistory = useCallback(() => setHistory(null), []);
@@ -53,14 +76,17 @@ export default function StockTab({ onToast, onChanged, reloadKey, liveKey }) {
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
     try {
-      const r = await api(`/warehouse/alora/stock${onlyStock ? "?only_stock=1" : ""}`);
+      const qs = new URLSearchParams();
+      if (onlyStock) qs.set("only_stock", "1");
+      if (dateFrom && dateTo) { qs.set("date_from", dateFrom); qs.set("date_to", dateTo); }
+      const r = await api(`/warehouse/alora/stock?${qs}`);
       setRows(r.data || []);
     } catch (e) {
       if (!quiet) onToast(e.message, "error");
     } finally {
       if (!quiet) setLoading(false);
     }
-  }, [onlyStock, onToast]);
+  }, [onlyStock, dateFrom, dateTo, onToast]);
 
   useEffect(() => { load(); }, [load, reloadKey]);
   useEffect(() => { if (liveKey) load(true); }, [liveKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -80,6 +106,11 @@ export default function StockTab({ onToast, onChanged, reloadKey, liveKey }) {
         </div>
         <SoButton onClick={() => setCount(r)} />
       </div>
+      <div className="grid grid-cols-3 gap-2">
+        <CardField label="Stok Awal"><span className="tabular-nums">{fmtQty(r.stok_awal)}</span></CardField>
+        <CardField label="Stock In"><span className="tabular-nums">{r.stock_in ? `+${fmtQty(r.stock_in)}` : "—"}</span></CardField>
+        <CardField label="SO"><SoCell value={r.so} /></CardField>
+      </div>
       <div className="grid grid-cols-4 gap-2">
         <CardField label="Stok"><b className="tabular-nums">{fmtQty(r.qty_current)}</b> <span className="text-slate-400">{r.unit}</span></CardField>
         <CardField label="Dikirim"><span className="tabular-nums">{r.in_transit ? fmtQty(r.in_transit) : "—"}</span></CardField>
@@ -91,6 +122,9 @@ export default function StockTab({ onToast, onChanged, reloadKey, liveKey }) {
 
   return (
     <div>
+      <div className="border-b border-slate-100 px-3 py-3 sm:px-4">
+        <CutoffPeriodFilter cutoff={cutoff} />
+      </div>
       <Toolbar>
         <SearchBox value={search} onChange={setSearch} placeholder="Cari item..." />
         <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] font-medium text-slate-600 sm:ml-auto">
@@ -116,6 +150,11 @@ export default function StockTab({ onToast, onChanged, reloadKey, liveKey }) {
               </p>
               <p className="text-[11px] text-slate-400">Update {fmtDateTime(r.updated_at)}</p>
             </td>
+            <td className={cn(TD, "tabular-nums")}>{fmtQty(r.stok_awal)}</td>
+            <td className={cn(TD, "tabular-nums", r.stock_in ? "font-semibold text-emerald-700" : "text-slate-300")}>
+              {r.stock_in ? `+${fmtQty(r.stock_in)}` : "—"}
+            </td>
+            <td className={TD}><SoCell value={r.so} /></td>
             <td className={cn(TD, "whitespace-nowrap font-bold tabular-nums text-slate-800")}>
               {fmtQty(r.qty_current)} <span className="font-normal text-slate-400">{r.unit}</span>
             </td>

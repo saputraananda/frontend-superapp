@@ -65,7 +65,7 @@ function CancelButton({ onClick, full }) {
   );
 }
 
-/** Distribusi Warehouse Alora → outlet / unit bisnis. Status per kiriman (tujuan × item). */
+/** Distribusi Gudang Sentral → outlet / unit bisnis. Status per kiriman (tujuan × item). */
 export default function DistributionTab({ onToast, onChanged, reloadKey, liveKey }) {
   const [status, setStatus] = useState("Dikirim");
   const [search, setSearch] = useState("");

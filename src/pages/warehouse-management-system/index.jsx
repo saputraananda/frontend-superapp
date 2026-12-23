@@ -47,19 +47,19 @@ function comingSoonUnit(label, slug, tone, icon, extra = []) {
 
 const MENU_SECTIONS = [
     {
-        label: "Warehouse Alora",
+        label: "Gudang Sentral",
         items: [
             {
                 to: `${WMS_BASE}/warehouse-alora`,
                 icon: HiOutlineBuildingOffice2,
-                label: "Warehouse Alora",
+                label: "Gudang Sentral",
                 description: "Barang masuk, stok, distribusi",
             },
             {
                 to: `${WMS_BASE}/vendor`,
                 icon: HiOutlineTruck,
                 label: "Master Vendor",
-                description: "Vendor / pemasok Warehouse Alora",
+                description: "Vendor / pemasok Gudang Sentral",
             },
 
         ],

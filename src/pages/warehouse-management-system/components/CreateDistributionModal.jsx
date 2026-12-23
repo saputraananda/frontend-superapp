@@ -72,7 +72,7 @@ export default function CreateDistributionModal({ onClose, onDone, onError }) {
   const usedIds = new Set(blocks.map((b) => String(b.itemId)).filter(Boolean));
 
   return (
-    <WhModal title="Buat Distribusi" subtitle="Warehouse Alora → outlet / unit bisnis" icon={HiOutlineTruck} tone="sky"
+    <WhModal title="Buat Distribusi" subtitle="Gudang Sentral → outlet / unit bisnis" icon={HiOutlineTruck} tone="sky"
       size="max-w-2xl" busy={busy} onClose={onClose}
       footer={<>
         <BtnSecondary onClick={onClose} disabled={busy}>Batal</BtnSecondary>
