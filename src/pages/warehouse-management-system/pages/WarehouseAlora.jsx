@@ -41,7 +41,7 @@ function StatCard({ icon: Icon, label, value, tone, onClick }) {
 }
 
 /**
- * Warehouse Alora — gudang pusat Alora Group (Warehouse Management System).
+ * Gudang Sentral — gudang pusat Alora Group (Warehouse Management System).
  * In : pembayaran pengajuan (Finance pilih item turunan klasifikasi) → Terima / Tolak.
  * Out: distribusi ke outlet; stok baru berkurang setelah outlet Approve penerimaan di POS.
  */
@@ -78,7 +78,7 @@ export default function WarehouseAlora() {
 
       <PageHero>
         <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">Warehouse Alora</h1>
+          <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">Gudang Sentral</h1>
           <p className="mt-1 text-sm text-white/75">Barang masuk · stok · distribusi</p>
         </div>
         <button type="button" onClick={changed}

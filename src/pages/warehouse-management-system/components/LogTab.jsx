@@ -24,7 +24,7 @@ function MovementBadge({ m }) {
   );
 }
 
-/** Riwayat mutasi stok Warehouse Alora (tr_wh_log). */
+/** Riwayat mutasi stok Gudang Sentral (tr_wh_log). */
 export default function LogTab({ onToast, reloadKey, liveKey }) {
   const [movement, setMovement] = useState("");
   const [dateFrom, setDateFrom] = useState("");

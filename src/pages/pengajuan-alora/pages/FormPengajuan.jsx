@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, apiUpload, assetUrl } from "../../../lib/api";
+import GaItemsEditor from "../components/GaItemsEditor";
+import NameSuggestInput from "../../../components/NameSuggestInput";
+import { gaItemsToRows, rowsToGaItemsPayload, gaItemsError } from "../utils/payItems";
 import VendorOptions from "../components/VendorOptions";
 import { vendorKeyOf, splitVendorKey } from "../utils/vendorKey";
 import MultiSelectDropdown from "../components/MultiSelectDropdown";
@@ -187,6 +190,7 @@ export default function FormPengajuan() {
     });
     const financeSkipGa = isFinanceUser && form.type === "pengajuan" && String(form.requires_ga) === "0";
     const [files, setFiles] = useState([]);
+    const [gaItems, setGaItems] = useState([]); // Item inventori pilihan GA (opsional)
     const [existing, setExisting] = useState([]);
     const [preview, setPreview] = useState(null);
     const [saving, setSaving] = useState(false);
@@ -294,6 +298,7 @@ export default function FormPengajuan() {
                     atas_nama: toTitleCase(r.atas_nama || ""),
                 });
                 setExisting(d.attachments || []);
+                setGaItems(gaItemsToRows(r.ga_items));
             } catch (err) {
                 showToast("error", err.message || "Gagal memuat data");
             } finally {
@@ -367,6 +372,9 @@ export default function FormPengajuan() {
         if (isGAUser && form.type === "pengajuan" && !form.is_routine) {
             return showToast("error", "Pilih jenis pengajuan Rutin atau Tidak Rutin");
         }
+        if (isGAUser && form.type === "pengajuan" && gaItemsError(gaItems)) {
+            return showToast("error", gaItemsError(gaItems));
+        }
         if (isFinanceUser && form.type === "pengajuan" && !["0", "1"].includes(String(form.requires_ga))) {
             return showToast("error", "Pilih apakah butuh approval GA");
         }
@@ -425,6 +433,7 @@ export default function FormPengajuan() {
                 if (form.ga_qty) fd.append("ga_qty", form.ga_qty);
                 if (form.ga_merk.trim()) fd.append("ga_merk", form.ga_merk.trim());
                 if (form.ga_note.trim()) fd.append("ga_note", form.ga_note.trim());
+                fd.append("ga_items", JSON.stringify(rowsToGaItemsPayload(gaItems)));
             }
 
             // ── Finance: requires_ga ──
@@ -662,9 +671,10 @@ export default function FormPengajuan() {
 
                     <div>
                         <label className={labelCls}>Nama Barang <span className="text-rose-500">*</span></label>
-                        <input className={inputCls} value={form.nama_barang} maxLength={200}
+                        <NameSuggestInput endpoint="/pengajuan/name-suggestions" type={form.type === "reimburse" ? "reimburse" : "pengajuan"}
+                            className={inputCls} value={form.nama_barang} maxLength={200}
                             style={{ textTransform: "capitalize" }}
-                            onChange={e => setForm(p => ({ ...p, nama_barang: e.target.value }))}
+                            onChange={v => setForm(p => ({ ...p, nama_barang: v }))}
                             placeholder="Contoh: Printer Epson L3150" />
                     </div>
 
@@ -756,6 +766,7 @@ export default function FormPengajuan() {
                                     onChange={e => setForm(p => ({ ...p, ga_note: e.target.value }))}
                                     placeholder="Catatan review GA..." />
                             </div>
+                            <GaItemsEditor value={gaItems} onChange={setGaItems} />
                         </div>
                     )}
 

@@ -13,6 +13,7 @@ import { todayStr } from "../utils/date";
 import { usePengajuanIkmMeta } from "../utils/metaContext";
 import MultiSelectDropdown from "../components/MultiSelectDropdown";
 import Toast from "../components/Toast";
+import NameSuggestInput from "../../../components/NameSuggestInput";
 
 const EMPTY = {
     type: "pengajuan", tanggal_pengajuan: todayStr(), hospital_ids: [],
@@ -352,8 +353,9 @@ export default function FormPengajuanIKM() {
                     <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Detail {reimb ? "Reimburse" : "Pengajuan"}</p>
                     <div>
                         <label className={LABEL_CLS}>{reimb ? "Keperluan" : "Nama Barang"} <span className="text-rose-500">*</span></label>
-                        <input className={INPUT_CLS} value={form.nama_barang} maxLength={200} style={{ textTransform: "capitalize" }}
-                            onChange={(e) => set("nama_barang", e.target.value)}
+                        <NameSuggestInput endpoint="/pengajuan-ikm/name-suggestions" type={reimb ? "reimburse" : "pengajuan"}
+                            className={INPUT_CLS} value={form.nama_barang} maxLength={200} style={{ textTransform: "capitalize" }}
+                            onChange={(v) => set("nama_barang", v)}
                             placeholder={reimb ? "Contoh: Bensin ke RS Atma Jaya" : "Contoh: Timbangan Digital 150 kg"} />
                     </div>
                     <div>

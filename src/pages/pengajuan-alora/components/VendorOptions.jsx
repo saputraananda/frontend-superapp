@@ -1,4 +1,4 @@
-/** <option> vendor dikelompokkan per unit bisnis (Warehouse Alora, Waschen, IKM, Cleanox). */
+/** <option> vendor dikelompokkan per unit bisnis (Gudang Sentral, Waschen, IKM, Cleanox). */
 export default function VendorOptions({ vendors }) {
   const groups = [];
   for (const v of vendors) {

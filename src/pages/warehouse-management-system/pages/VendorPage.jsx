@@ -12,7 +12,7 @@ import { cn, inputCls, TD } from "../utils/whFormat";
 // Master vendor per unit bisnis, gaya halaman WMS.
 // alora → /vendors (DB utama, juga dipakai Pengajuan Alora) · waschen → myWaschen.mst_vendor · ikm → ikm.mst_vendor_ikm
 const UNITS = {
-  alora: { api: "/vendors", subtitle: "Vendor / pemasok Warehouse Alora", color: "#5f1340", tone: "waschen" },
+  alora: { api: "/vendors", subtitle: "Vendor / pemasok Gudang Sentral", color: "#5f1340", tone: "waschen" },
   waschen: { api: "/warehouse/waschen/vendors", subtitle: "Vendor / pemasok Waschen Laundry", color: "#5f1340" },
   ikm: { api: "/ikm/master-data/vendors", subtitle: "Vendor / pemasok PT Intersolusi Karya Mandiri", color: "#16325c" },
   cleanox: { api: "/warehouse/cleanox/vendors", subtitle: "Vendor / pemasok PT Cleanox Alora Indonesia", color: "#1f4d40" },

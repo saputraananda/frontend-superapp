@@ -543,7 +543,7 @@ export default function MasterClassification() {
                     title="Item Turunan"
                     subtitle={toTitleCase(itemsRow.classification_name)}
                     note={<>Item yang dicentang muncul saat Finance membayar pengajuan dengan klasifikasi ini,
-                        lalu barangnya otomatis masuk <b>Warehouse Alora</b> sebagai "Menunggu Diterima".</>}
+                        lalu barangnya otomatis masuk <b>Gudang Sentral</b> sebagai "Menunggu Diterima".</>}
                     companies={ITEM_COMPANIES}
                     load={async (companyId) => {
                         const [all, mine] = await Promise.all([

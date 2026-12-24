@@ -20,6 +20,7 @@ import {
 import { exportTableExcel, periodLabel } from "../../utils/exportTableExcel";
 import { api, BASE_URL } from "../../../../lib/api";
 import useLiveRefresh from "../../hooks/useLiveRefresh";
+import PettyItemsEditor, { pettyItemsToRows, rowsToPettyItemsPayload, pettyItemsError } from "./PettyItemsEditor";
 import PageHero from "../PageHero";
 import { PhotoViewerModal } from "../HRIS/hrisShared";
 import useCutoffPeriod from "../../hooks/useCutoffPeriod";
@@ -124,7 +125,7 @@ function StatCell({ label, value, hint, valueClass }) {
 }
 
 const STATUS_FILTERS = ["Semua", "Pengajuan", "Disetujui", "Ditolak"];
-const EMPTY_FORM = { outletId: "", type: "Keluar", category: "", itemId: "", amount: "", unitPrice: "", qty: "1", description: "", isPettyCash: true };
+const EMPTY_FORM = { outletId: "", type: "Keluar", category: "", items: [], amount: "", unitPrice: "", qty: "1", description: "", isPettyCash: true };
 
 /** "3 × Rp 23.000" untuk Uang Keluar dengan qty ≠ 1. */
 function qtyBreakdown(row) {
@@ -315,7 +316,17 @@ export default function PettyCash() {
       .catch(() => { if (alive) setCatItems([]); });
     return () => { alive = false; };
   }, [detailRow, editForm.type, editCategoryId]);
-  const selectedCatItem = catItems.find((it) => String(it.item_id) === String(editForm.itemId));
+  // Semua item inventori — boleh pilih item di luar turunan kategori (hanya peringatan)
+  const [allItems, setAllItems] = useState([]);
+  useEffect(() => {
+    if (!detailRow || editForm.type === "Masuk" || allItems.length) return undefined;
+    let alive = true;
+    api("/waschen/petty-cash-categories/inventory-items")
+      .then((r) => { if (alive) setAllItems(r.data || []); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [detailRow, editForm.type, allItems.length]);
+
 
   const categoryOptions = useMemo(() => {
     const labels = categories.map((c) => c.label || c.name).filter(Boolean);
@@ -340,7 +351,7 @@ export default function PettyCash() {
       outletId: String(row.outletId || ""),
       type: row.type || "Keluar",
       category: row.category || "",
-      itemId: row.itemId ? String(row.itemId) : "",
+      items: pettyItemsToRows(row.items),
       amount: String(row.amount ?? ""),
       // Uang Keluar: harga satuan × qty (data lama: qty 1, harga satuan = nominal)
       unitPrice: String(Math.round(Number(row.unitPrice ?? row.amount) || 0) || ""),
@@ -368,6 +379,8 @@ export default function PettyCash() {
   };
 
   const saveEdit = async () => {
+    const itemErr = editIsKeluar ? pettyItemsError(editForm.items) : "";
+    if (itemErr) { showToast("error", itemErr); return false; }
     if (!detailRow) return;
     if (!editForm.outletId) {
       showToast("error", "Outlet wajib dipilih");
@@ -399,7 +412,7 @@ export default function PettyCash() {
         ...(editIsKeluar ? { unitPrice: Number(editForm.unitPrice), qty: Math.round(editQty * 100) / 100 } : {}),
         description: editForm.description.trim() || null,
         isPettyCash: editForm.isPettyCash !== false,
-        ...(editIsKeluar ? { itemId: catItems.length ? Number(editForm.itemId) || null : null } : {}),
+        ...(editIsKeluar ? { items: rowsToPettyItemsPayload(editForm.items) } : {}),
       }),
     });
     return true;
@@ -427,7 +440,7 @@ export default function PettyCash() {
       showToast("error", "Petugas yang menyetujui wajib diisi");
       return;
     }
-    if (editIsKeluar && catItems.length && !editForm.itemId) {
+    if (editIsKeluar && catItems.length && !(editForm.items || []).some((r) => r.itemId)) {
       showToast("error", "Pilih item barang yang dibeli sebelum menyetujui");
       return;
     }
@@ -998,7 +1011,7 @@ export default function PettyCash() {
                       required
                       disabled={submitting}
                       value={editForm.category}
-                      onChange={(e) => setEditForm((p) => ({ ...p, category: e.target.value, itemId: "" }))}
+                      onChange={(e) => setEditForm((p) => ({ ...p, category: e.target.value }))}
                       className={INPUT_CLS}
                     >
                       <option value="">— Pilih kategori —</option>
@@ -1008,21 +1021,21 @@ export default function PettyCash() {
                     </select>
                   </Field>
 
-                  {editIsKeluar && catItems.length > 0 && (
+                  {editIsKeluar && (
                     <Field label="Item barang yang dibeli">
-                      <select
+                      <PettyItemsEditor
+                        value={editForm.items}
+                        onChange={(items) => setEditForm((p) => ({ ...p, items }))}
+                        catItems={catItems}
+                        allItems={allItems}
+                        category={editForm.category}
+                        nominal={editTotal}
+                        required={catItems.length > 0}
                         disabled={submitting}
-                        value={editForm.itemId}
-                        onChange={(e) => setEditForm((p) => ({ ...p, itemId: e.target.value }))}
-                        className={cn(INPUT_CLS, !editForm.itemId && isPending && "border-amber-300 bg-amber-50/40")}
-                      >
-                        <option value="">— Pilih item —</option>
-                        {catItems.map((it) => (
-                          <option key={it.item_id} value={it.item_id}>{it.name}{it.unit ? ` (${it.unit})` : ""}</option>
-                        ))}
-                      </select>
+                        inputCls={INPUT_CLS}
+                      />
                       <p className="mt-1 text-[11px] text-slate-400">
-                        Wajib dipilih sebelum disetujui. Setelah disetujui, barang masuk ke Barang Masuk outlet{selectedCatItem?.unit ? ` (qty dalam ${selectedCatItem.unit})` : ""}.
+                        {catItems.length ? "Wajib minimal 1 item sebelum disetujui." : "Opsional."} Setelah disetujui, tiap item masuk ke Barang Masuk outlet.
                       </p>
                     </Field>
                   )}
