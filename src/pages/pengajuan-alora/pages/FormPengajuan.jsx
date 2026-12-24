@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, apiUpload, assetUrl } from "../../../lib/api";
 import GaItemsEditor from "../components/GaItemsEditor";
+import NameSuggestInput from "../../../components/NameSuggestInput";
 import { gaItemsToRows, rowsToGaItemsPayload, gaItemsError } from "../utils/payItems";
 import VendorOptions from "../components/VendorOptions";
 import { vendorKeyOf, splitVendorKey } from "../utils/vendorKey";
@@ -670,9 +671,10 @@ export default function FormPengajuan() {
 
                     <div>
                         <label className={labelCls}>Nama Barang <span className="text-rose-500">*</span></label>
-                        <input className={inputCls} value={form.nama_barang} maxLength={200}
+                        <NameSuggestInput endpoint="/pengajuan/name-suggestions" type={form.type === "reimburse" ? "reimburse" : "pengajuan"}
+                            className={inputCls} value={form.nama_barang} maxLength={200}
                             style={{ textTransform: "capitalize" }}
-                            onChange={e => setForm(p => ({ ...p, nama_barang: e.target.value }))}
+                            onChange={v => setForm(p => ({ ...p, nama_barang: v }))}
                             placeholder="Contoh: Printer Epson L3150" />
                     </div>
 
