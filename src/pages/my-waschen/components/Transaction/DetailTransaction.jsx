@@ -542,13 +542,163 @@ function ProductionOutletNote({ item, notaOutletName }) {
           ? `${item.production_outlet_name || "Outlet lain"}${item.production_outlet_code ? ` (${item.production_outlet_code})` : ""}`
           : `${notaOutletName || "outlet nota"} (outlet nota, tidak didistribusikan)`}
       </p>
-      {distributed && (
+      {distributed && !item.distributions?.length && (
         <p className="mt-0.5 pl-5 text-indigo-900/80">
           Didistribusikan dari {notaOutletName || "outlet nota"}
           {item.production_assigned_by_name ? <> oleh <b>{fmtEmployeeName(item.production_assigned_by_name)}</b></> : " (oleh admin)"}
           {item.production_assigned_at ? <> pada <b>{fmtDate(item.production_assigned_at)}</b></> : null}
         </p>
       )}
+    </div>
+  );
+}
+
+const DIST_STATUS_TONE = {
+  Dikirim: "border-sky-200 bg-sky-50 text-sky-700",
+  Diterima: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  Dibatalkan: "border-slate-200 bg-slate-100 text-slate-500",
+  Ditarik: "border-rose-200 bg-rose-50 text-rose-700",
+};
+const DIST_STATUS_LABEL = { Dikirim: "Dalam perjalanan", Diterima: "Diterima", Dibatalkan: "Dibatalkan", Ditarik: "Ditarik" };
+const DIST_PURPOSE_LABEL = {
+  produksi: "Dibagi untuk dikerjakan",
+  kembali: "Kembali ke outlet nota",
+  perbaikan: "Dikembalikan untuk perbaikan",
+};
+const DIST_RECEIVE_LABEL = {
+  qc: "QC Penerimaan",
+  frontliner: "QC Penerimaan + QC Frontliner",
+  akhir: "QC Akhir",
+  tanpa_qc: "Diterima",
+  dilewati: "Diterima (item sudah diproses)",
+};
+const DIST_HOLD_LABEL = { menunggu: "Menunggu konfirmasi pengirim", lanjut: "Dilanjutkan pengirim", ditarik: "Ditarik kembali pengirim" };
+const shortOutletName = (n) => String(n || "—").replace(/^(waschen laundry|drop point)\s+/i, "");
+
+/** Item sedang dikirim antar outlet / menunggu keputusan temuan (baris distribusi terakhir). */
+const lastDistribution = (item) => {
+  const list = item.distributions || [];
+  return list.length ? list[list.length - 1] : null;
+};
+
+/** Riwayat Distribusi Nota per item: pengirim → frontliner yang menyerahkan → penerima (+ QC & hold). */
+function DistributionHistory({ item, onViewPhoto }) {
+  const rows = item.distributions || [];
+  return (
+    <div>
+      <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+        Distribusi nota <span className="tabular-nums">· {rows.length}×</span>
+      </p>
+      <ol className="space-y-2">
+        {rows.map((r, i) => {
+          const legacy = r.receive_mode === "otomatis";
+          const temuan = r.qc_status === "temuan";
+          return (
+            <li key={r.id} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="text-[11px] font-bold text-slate-400 tabular-nums">{i + 1}.</span>
+                <p className="min-w-0 text-[13px] font-bold text-slate-800">
+                  {shortOutletName(r.from_outlet_name)} <span className="text-slate-400">→</span> {shortOutletName(r.to_outlet_name)}
+                </p>
+                <span className={cn("rounded-full border px-2 py-0.5 text-[10px] font-bold", DIST_STATUS_TONE[r.status])}>
+                  {DIST_STATUS_LABEL[r.status] || r.status}
+                </span>
+                <span className="text-[11px] text-slate-500">{DIST_PURPOSE_LABEL[r.purpose] || ""}</span>
+              </div>
+              <dl className="mt-2 grid grid-cols-[84px_1fr] gap-x-2 gap-y-1 text-[11px]">
+                <dt className="font-semibold text-slate-400">Pengirim</dt>
+                <dd className="text-slate-700">
+                  {r.sent_by_name ? <b>{fmtEmployeeName(r.sent_by_name)}</b> : legacy ? "Data lama" : "Tidak tercatat"}
+                  <span className="text-slate-400"> · {shortOutletName(r.from_outlet_name)} · {fmtDate(r.sent_at)}</span>
+                </dd>
+                {r.carried_by_name && (
+                  <>
+                    <dt className="font-semibold text-slate-400">Diserahkan</dt>
+                    <dd className="text-slate-700"><b>{fmtEmployeeName(r.carried_by_name)}</b></dd>
+                  </>
+                )}
+                {r.status === "Dibatalkan" && (
+                  <>
+                    <dt className="font-semibold text-slate-400">Dibatalkan</dt>
+                    <dd className="text-slate-700">
+                      {r.cancelled_by_name ? <b>{fmtEmployeeName(r.cancelled_by_name)}</b> : "—"}
+                      <span className="text-slate-400"> · {fmtDate(r.cancelled_at)}</span>
+                    </dd>
+                  </>
+                )}
+                {r.status !== "Dibatalkan" && (
+                  <>
+                    <dt className="font-semibold text-slate-400">Penerima</dt>
+                    <dd className="text-slate-700">
+                      {r.received_at ? (
+                        legacy ? (
+                          <span>Data lama (sebelum Distribusi Nota dua arah)</span>
+                        ) : (
+                          <>
+                            {r.received_by_name ? <b>{fmtEmployeeName(r.received_by_name)}</b> : "Tidak tercatat"}
+                            <span className="text-slate-400"> · {shortOutletName(r.to_outlet_name)} · {fmtDate(r.received_at)}</span>
+                            {DIST_RECEIVE_LABEL[r.receive_mode] && r.receive_mode !== "tanpa_qc" && (
+                              <span className="block text-slate-500">{DIST_RECEIVE_LABEL[r.receive_mode]}</span>
+                            )}
+                          </>
+                        )
+                      ) : (
+                        <span className="font-semibold text-sky-700">Belum diterima {shortOutletName(r.to_outlet_name)}</span>
+                      )}
+                    </dd>
+                  </>
+                )}
+                {r.kg_received != null && (
+                  <>
+                    <dt className="font-semibold text-slate-400">Berat terima</dt>
+                    <dd className="text-slate-700 tabular-nums">{fmtQty(r.kg_received)} kg <span className="text-slate-400">(nota {fmtQty(item.qty)} {item.unit || ""})</span></dd>
+                  </>
+                )}
+                {r.pcs_received != null && (
+                  <>
+                    <dt className="font-semibold text-slate-400">Jumlah</dt>
+                    <dd className="text-slate-700 tabular-nums">{r.pcs_received} pcs</dd>
+                  </>
+                )}
+                {hasText(r.qc_notes) && (
+                  <>
+                    <dt className={cn("font-semibold", temuan ? "text-rose-600" : "text-slate-400")}>{temuan ? "Temuan" : "Catatan"}</dt>
+                    <dd className={cn("whitespace-pre-wrap break-words", temuan ? "font-semibold text-rose-700" : "text-slate-700")}>{r.qc_notes}</dd>
+                  </>
+                )}
+                {r.hold_status && (
+                  <>
+                    <dt className="font-semibold text-slate-400">Hold</dt>
+                    <dd className="font-semibold text-amber-800">
+                      {DIST_HOLD_LABEL[r.hold_status] || r.hold_status}
+                      {r.hold_resolved_at && (
+                        <span className="block font-normal text-slate-500">
+                          {r.hold_resolved_by_name ? fmtEmployeeName(r.hold_resolved_by_name) : "—"} · {fmtDate(r.hold_resolved_at)}
+                        </span>
+                      )}
+                      {hasText(r.hold_note) && <span className="block font-normal text-slate-600">{r.hold_note}</span>}
+                    </dd>
+                  </>
+                )}
+              </dl>
+              {r.photos?.length > 0 && (
+                <div className="mt-2 flex gap-2 overflow-x-auto pb-0.5">
+                  {r.photos.map((url, k) => (
+                    <button
+                      key={url}
+                      type="button"
+                      onClick={() => onViewPhoto({ url, label: `Tanda terima ${shortOutletName(r.to_outlet_name)} (${k + 1}/${r.photos.length})` })}
+                      className="shrink-0"
+                    >
+                      <img src={url} alt={`Foto tanda terima ${k + 1}`} className="h-14 w-14 rounded-lg border border-slate-200 bg-slate-100 object-cover transition hover:ring-2 hover:ring-[#5f1340]/40" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }
@@ -675,6 +825,14 @@ function ItemCard({ item, index, saving, onStatusChange, open, onToggle, onViewP
                   Dikerjakan di {item.production_outlet_code || item.production_outlet_name}
                 </Chip>
               )}
+              {lastDistribution(item)?.status === "Dikirim" && (
+                <Chip className="border-sky-200 bg-sky-50 text-sky-700" title="Belum diterima outlet tujuan">
+                  Dikirim ke {shortOutletName(lastDistribution(item).to_outlet_name)}
+                </Chip>
+              )}
+              {lastDistribution(item)?.hold_status === "menunggu" && (
+                <Chip className="border-amber-200 bg-amber-50 text-amber-800">Menunggu konfirmasi pengirim</Chip>
+              )}
               {Number(item.has_finding) === 1 && <Chip className="border-amber-200 bg-amber-50 text-amber-800">Temuan</Chip>}
               {Number(item.is_on_hold) === 1 && <Chip className="border-rose-200 bg-rose-50 text-rose-700">Hold</Chip>}
               {photoCount > 0 && (
@@ -783,6 +941,7 @@ function ItemCard({ item, index, saving, onStatusChange, open, onToggle, onViewP
           </div>
 
           <ProductionOutletNote item={item} notaOutletName={notaOutletName} />
+          {item.distributions?.length > 0 && <DistributionHistory item={item} onViewPhoto={onViewPhoto} />}
 
           <KiloanBagMonitor bagHistory={item.bag_history} kgItems={item.kg_items} />
 
