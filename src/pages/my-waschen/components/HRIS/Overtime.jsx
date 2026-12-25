@@ -51,7 +51,8 @@ const STATUS_FILTERS = [
   { key: "Semua", label: "Semua" },
   { key: "berlangsung", label: "Berlangsung" },
   { key: "pengajuan", label: "Pengajuan" },
-  { key: "disetujui", label: "Disetujui" },
+  { key: "disetujui_leader", label: "Disetujui Leader" },
+  { key: "disetujui", label: "Disetujui Alsa" },
   { key: "ditolak", label: "Ditolak" },
   { key: "dibatalkan", label: "Dibatalkan" },
 ];
@@ -62,6 +63,37 @@ const FLAG_LABEL = {
   outside_hours: { label: "Luar jam", cls: "border-slate-200 bg-slate-50 text-slate-600" },
   normal: { label: "Normal", cls: "border-slate-100 bg-white text-slate-500" },
 };
+
+// ACC 2 tahap: leader (Mobile) → Disetujui Leader, Alsa → Disetujui Alsa
+const REVIEWABLE = ["pengajuan", "disetujui_leader"];
+const otStatusLabel = (r) => {
+  if (r.status === "disetujui_leader") return "Disetujui Leader";
+  if (r.status === "disetujui") return "Disetujui Alsa";
+  if (r.status === "ditolak") return r.reviewed_by_name ? "Ditolak Alsa" : r.leader_name ? "Ditolak Leader" : "Ditolak";
+  return capitalizeStatus(r.status);
+};
+const otStatusBadge = (status) =>
+  status === "disetujui_leader" ? "border-sky-200 bg-sky-50 text-sky-700" : leaveStatusBadge(status);
+/** Baris penyetuju: [{ who: "Leader"|"Alsa", name, at }] */
+const approvers = (r) => {
+  const out = [];
+  if (r.leader_name) out.push({ who: "Leader", name: r.leader_name, at: r.leader_reviewed_at });
+  if (r.reviewed_by_name) out.push({ who: "Alsa", name: r.reviewed_by_name, at: r.reviewed_at });
+  return out;
+};
+function ApproverLines({ row, className = "" }) {
+  const list = approvers(row);
+  if (!list.length) return null;
+  return (
+    <div className={cn("space-y-0.5 text-[10px] leading-tight text-slate-400", className)}>
+      {list.map((a) => (
+        <p key={a.who}>
+          <span className="font-semibold text-slate-500">{a.who}:</span> {fmtEmployeeName(a.name)}
+        </p>
+      ))}
+    </div>
+  );
+}
 
 const fmtTime = (t) => (t ? String(t).slice(0, 5) : "—");
 
@@ -77,9 +109,12 @@ function OvertimeMobileCard({ row, submitting, onApprove, onReject, onDelete, on
           <p className="text-sm font-bold text-slate-800 truncate">{fmtEmployeeName(row.employee_name)}</p>
           {row.employee_code && <p className="text-[10px] text-slate-400">{row.employee_code}</p>}
         </div>
-        <span className={cn("shrink-0 inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-bold", leaveStatusBadge(row.status))}>
-          {capitalizeStatus(row.status)}
-        </span>
+        <div className="shrink-0 text-right">
+          <span className={cn("inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-bold", otStatusBadge(row.status))}>
+            {otStatusLabel(row)}
+          </span>
+          <ApproverLines row={row} className="mt-1" />
+        </div>
       </div>
       <p className="text-[11px] text-slate-600">
         {fmtDateShort(row.overtime_date)} · {fmtTime(row.start_time)}–{fmtTime(row.end_time)}
@@ -95,7 +130,7 @@ function OvertimeMobileCard({ row, submitting, onApprove, onReject, onDelete, on
         <button type="button" onClick={() => onDetail(row)} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] font-bold text-slate-600">
           Detail
         </button>
-        {row.status === "pengajuan" && (
+        {REVIEWABLE.includes(row.status) && (
           <>
             <button type="button" disabled={submitting} onClick={() => onApprove(row.id)} className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[10px] font-bold text-white disabled:opacity-50">
               Setujui
@@ -103,9 +138,11 @@ function OvertimeMobileCard({ row, submitting, onApprove, onReject, onDelete, on
             <button type="button" disabled={submitting} onClick={() => onReject(row)} className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-[10px] font-bold text-white disabled:opacity-50">
               Tolak
             </button>
-            <button type="button" disabled={submitting} onClick={() => onDelete(row)} className="rounded-lg border border-rose-200 px-2.5 py-1.5 text-[10px] font-bold text-rose-600 disabled:opacity-50">
-              Hapus
-            </button>
+            {row.status === "pengajuan" && (
+              <button type="button" disabled={submitting} onClick={() => onDelete(row)} className="rounded-lg border border-rose-200 px-2.5 py-1.5 text-[10px] font-bold text-rose-600 disabled:opacity-50">
+                Hapus
+              </button>
+            )}
           </>
         )}
       </div>
@@ -121,7 +158,7 @@ export default function Overtime() {
   const { sort, toggle: toggleSort, apply: applySort } = useSort({ col: "created_at", dir: "desc" });
 
   const [rows, setRows] = useState([]);
-  const [summary, setSummary] = useState({ total: 0, berlangsung: 0, pengajuan: 0, disetujui: 0, ditolak: 0, dibatalkan: 0 });
+  const [summary, setSummary] = useState({ total: 0, berlangsung: 0, pengajuan: 0, disetujui_leader: 0, disetujui: 0, ditolak: 0, dibatalkan: 0 });
   const [statusFilter, setStatusFilter] = useState("pengajuan");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -186,7 +223,7 @@ export default function Overtime() {
       if (search.trim()) q.set("search", search.trim());
       const res = await api(`/waschen/hris/overtime?${q}`);
       setRows(res.data || []);
-      setSummary(res.summary || { total: 0, berlangsung: 0, pengajuan: 0, disetujui: 0, ditolak: 0, dibatalkan: 0 });
+      setSummary(res.summary || { total: 0, berlangsung: 0, pengajuan: 0, disetujui_leader: 0, disetujui: 0, ditolak: 0, dibatalkan: 0 });
     } catch (err) {
       if (silent) return;
       showToast("error", err.message || "Gagal memuat lembur");
@@ -322,7 +359,7 @@ export default function Overtime() {
         </div>
       )}
 
-      <div className={SUMMARY_GRID.replace("lg:grid-cols-5", "lg:grid-cols-5")}>
+      <div className={SUMMARY_GRID.replace("lg:grid-cols-5", "lg:grid-cols-6")}>
         <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
           <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total</p>
           <p className="mt-1 text-xl sm:text-2xl font-bold text-slate-800">{summary.total}</p>
@@ -335,8 +372,12 @@ export default function Overtime() {
           <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Pengajuan</p>
           <p className="mt-1 text-xl sm:text-2xl font-bold text-amber-800">{summary.pengajuan}</p>
         </div>
+        <div className="rounded-2xl border border-sky-200 bg-sky-50/50 p-3 sm:p-4 shadow-sm">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-sky-700">Disetujui Leader</p>
+          <p className="mt-1 text-xl sm:text-2xl font-bold text-sky-800">{summary.disetujui_leader || 0}</p>
+        </div>
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3 sm:p-4 shadow-sm">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Disetujui</p>
+          <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Disetujui Alsa</p>
           <p className="mt-1 text-xl sm:text-2xl font-bold text-emerald-800">{summary.disetujui}</p>
         </div>
         <div className="rounded-2xl border border-rose-200 bg-rose-50/50 p-3 sm:p-4 shadow-sm">
@@ -457,14 +498,15 @@ export default function Overtime() {
                         )) : <span className="text-slate-400">—</span>}
                       </td>
                       <td className="px-4 py-3.5 text-center">
-                        <span className={cn("inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-bold", leaveStatusBadge(r.status))}>{capitalizeStatus(r.status)}</span>
+                        <span className={cn("inline-flex whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[10px] font-bold", otStatusBadge(r.status))}>{otStatusLabel(r)}</span>
+                        <ApproverLines row={r} className="mt-1" />
                       </td>
                       <td className="px-4 py-3.5">
                         <div className="flex justify-center gap-1">
                           <button type="button" title="Detail pengerjaan" onClick={() => openDetail(r)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
                             <HiOutlineEye className="h-4 w-4" />
                           </button>
-                          {r.status === "pengajuan" ? (
+                          {REVIEWABLE.includes(r.status) ? (
                             <>
                               <button type="button" disabled={submitting} title="Setujui" onClick={() => { setApproveRow(r); setApproveNote(""); }} className="rounded-lg p-1.5 text-emerald-600 hover:bg-emerald-50">
                                 <HiOutlineCheckCircle className="h-4 w-4" />
@@ -472,9 +514,11 @@ export default function Overtime() {
                               <button type="button" disabled={submitting} title="Tolak" onClick={() => setRejectRow(r)} className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50">
                                 <HiOutlineXMark className="h-4 w-4" />
                               </button>
-                              <button type="button" disabled={submitting} title="Hapus" onClick={() => setDeleteRow(r)} className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50">
-                                <HiOutlineTrash className="h-4 w-4" />
-                              </button>
+                              {r.status === "pengajuan" && (
+                                <button type="button" disabled={submitting} title="Hapus" onClick={() => setDeleteRow(r)} className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50">
+                                  <HiOutlineTrash className="h-4 w-4" />
+                                </button>
+                              )}
                             </>
                           ) : null}
                         </div>
@@ -517,11 +561,26 @@ export default function Overtime() {
                     </div>
                     <div>
                       <p className="text-[10px] uppercase text-slate-400 font-bold">Status</p>
-                      <span className={cn("inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold", leaveStatusBadge(detail.overtime.status))}>
-                        {capitalizeStatus(detail.overtime.status)}
+                      <span className={cn("inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold", otStatusBadge(detail.overtime.status))}>
+                        {otStatusLabel(detail.overtime)}
                       </span>
                     </div>
                   </div>
+                  {approvers(detail.overtime).length > 0 && (
+                    <div className="rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2.5 space-y-1.5">
+                      <p className="text-[10px] uppercase text-slate-400 font-bold">Persetujuan</p>
+                      {approvers(detail.overtime).map((a) => (
+                        <div key={a.who} className="flex flex-wrap items-baseline gap-x-2 text-slate-600">
+                          <span className="w-14 shrink-0 font-semibold text-slate-500">{a.who}</span>
+                          <span className="font-semibold text-slate-800">{fmtEmployeeName(a.name)}</span>
+                          {a.at && <span className="text-[10px] text-slate-400">{fmtDateTime(a.at)}</span>}
+                          {a.who === "Leader" && detail.overtime.leader_note && <span className="w-full pl-16 text-[11px] text-slate-500">"{detail.overtime.leader_note}"</span>}
+                          {a.who === "Alsa" && detail.overtime.approval_note && <span className="w-full pl-16 text-[11px] text-slate-500">"{detail.overtime.approval_note}"</span>}
+                        </div>
+                      ))}
+                      {detail.overtime.rejection_note && <p className="text-[11px] text-rose-600">Alasan ditolak: {detail.overtime.rejection_note}</p>}
+                    </div>
+                  )}
                   <p className="text-slate-600"><span className="font-semibold">Alasan:</span> {detail.overtime.reason || "—"}</p>
                   <p className="text-slate-600 whitespace-pre-wrap"><span className="font-semibold">Catatan Kerja:</span> {detail.overtime.work_note || "—"}</p>
 
