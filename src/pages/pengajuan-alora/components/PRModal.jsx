@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { api } from "../../../lib/api";
 import { HiOutlineXMark, HiOutlinePrinter, HiOutlineExclamationTriangle } from "react-icons/hi2";
 import { buildPrintWindow } from "../utils/printStyles";
+import PurchaseItemsTable, { pickDocItems, purchaseItemsHtml } from "./PurchaseItemsTable";
 
 const toTitleCase = (str) => {
     if (!str) return "—";
@@ -67,6 +68,10 @@ function PRPreview({ data: d }) {
                     <tfoot><tr className="border-t-2 border-slate-200 bg-slate-50"><td colSpan={6} className="px-4 py-3 text-right text-sm font-bold text-slate-600">Total Estimasi</td><td className="px-4 py-3 text-right text-lg font-extrabold text-emerald-700 tabular-nums">{totalEst ? formatRp(totalEst) : "—"}</td></tr></tfoot>
                 </table>
             </div>
+
+            {pickDocItems(d).items.length > 0 && (
+                <div className="mb-6"><PurchaseItemsTable {...pickDocItems(d)} withTitle /></div>
+            )}
 
             {d.alasan_pembelian && <div className="mb-5"><div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Alasan Pembelian</div><div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm text-slate-600">{d.alasan_pembelian}</div></div>}
 
@@ -149,6 +154,7 @@ export default function PRModal({ open, prId, onClose }) {
 </div>
 
 <table class="item-table"><thead><tr><th class="c" style="width:32px">#</th><th>Nama Barang</th><th>Merk</th><th class="r" style="width:50px">Qty</th><th style="width:60px">Satuan</th><th class="r" style="width:110px">Harga</th><th class="r" style="width:120px">Subtotal</th></tr></thead><tbody><tr><td class="c no">1</td><td><div class="item-name">${toTitleCase(d.nama_barang)}</div>${d.deskripsi ? `<div class="item-desc">${d.deskripsi}</div>` : ""}</td><td>${finalMerk}</td><td class="r" style="font-weight:700">${finalQty}</td><td>${d.satuan_name || "—"}</td><td class="r">${d.estimasi_harga ? formatRp(d.estimasi_harga) : "—"}</td><td class="r item-total">${totalEst ? formatRp(totalEst) : "—"}</td></tr></tbody><tfoot><tr><td colspan="6" class="r">Total Estimasi</td><td class="r total-amount">${totalEst ? formatRp(totalEst) : "—"}</td></tr></tfoot></table>
+${purchaseItemsHtml(d)}
 
 ${d.alasan_pembelian ? `<div class="note-box"><div class="note-label">Alasan Pembelian</div><div class="note-text">${d.alasan_pembelian}</div></div>` : ""}
 

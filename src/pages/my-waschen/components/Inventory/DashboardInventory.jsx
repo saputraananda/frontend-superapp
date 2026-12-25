@@ -236,7 +236,7 @@ export default function DashboardInventory() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
-            to="/my-waschen/inventory"
+            to="/warehouse-management-system/waschen"
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-white hover:bg-white/15"
           >
             Manajemen Inventory
@@ -331,7 +331,7 @@ export default function DashboardInventory() {
               return (
                 <Link
                   key={o.outlet_id}
-                  to={`/my-waschen/inventory?outletId=${o.outlet_id}`}
+                  to={`/warehouse-management-system/waschen?outletId=${o.outlet_id}`}
                   className={cn(
                     "group rounded-2xl border bg-white p-4 shadow-sm transition hover:shadow-md hover:border-[#5f1340]/30",
                     hasLow ? "border-rose-200" : "border-slate-200"
@@ -446,7 +446,7 @@ export default function DashboardInventory() {
                     <td className="px-4 py-2.5 text-right font-semibold text-rose-600">{fmtQty(row.shortage)}</td>
                     <td className="px-4 py-2.5 text-right">
                       <Link
-                        to={`/my-waschen/inventory?outletId=${row.outlet_id}`}
+                        to={`/warehouse-management-system/waschen?outletId=${row.outlet_id}`}
                         className="text-[11px] font-bold text-[#5f1340] hover:underline"
                       >
                         Kelola
@@ -716,7 +716,7 @@ export default function DashboardInventory() {
                           <td className="px-4 py-2.5 text-right">{o.zero_stock_count}</td>
                           <td className="px-4 py-2.5 text-right">
                             <Link
-                              to={`/my-waschen/inventory?outletId=${o.outlet_id}`}
+                              to={`/warehouse-management-system/waschen?outletId=${o.outlet_id}`}
                               className="text-[11px] font-bold text-[#5f1340] hover:underline"
                               onClick={() => setDetailKey(null)}
                             >
@@ -757,7 +757,7 @@ export default function DashboardInventory() {
                           <td className="px-4 py-2.5 text-right text-slate-600">{fmtQty(r.min_stock)}</td>
                           <td className="px-4 py-2.5 text-right">
                             <Link
-                              to={`/my-waschen/inventory?outletId=${r.outlet_id}`}
+                              to={`/warehouse-management-system/waschen?outletId=${r.outlet_id}`}
                               className="text-[11px] font-bold text-[#5f1340] hover:underline"
                               onClick={() => setDetailKey(null)}
                             >
@@ -783,7 +783,7 @@ export default function DashboardInventory() {
                           <td className="px-4 py-2.5 text-right font-semibold text-rose-600">{fmtQty(r.shortage)}</td>
                           <td className="px-4 py-2.5 text-right">
                             <Link
-                              to={`/my-waschen/inventory?outletId=${r.outlet_id}`}
+                              to={`/warehouse-management-system/waschen?outletId=${r.outlet_id}`}
                               className="text-[11px] font-bold text-[#5f1340] hover:underline"
                               onClick={() => setDetailKey(null)}
                             >

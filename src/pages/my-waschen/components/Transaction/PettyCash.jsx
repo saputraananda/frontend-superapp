@@ -20,6 +20,7 @@ import {
 import { exportTableExcel, periodLabel } from "../../utils/exportTableExcel";
 import { api, BASE_URL } from "../../../../lib/api";
 import useLiveRefresh from "../../hooks/useLiveRefresh";
+import PettyItemsEditor, { pettyItemsToRows, rowsToPettyItemsPayload, pettyItemsError } from "./PettyItemsEditor";
 import PageHero from "../PageHero";
 import { PhotoViewerModal } from "../HRIS/hrisShared";
 import useCutoffPeriod from "../../hooks/useCutoffPeriod";
@@ -124,7 +125,7 @@ function StatCell({ label, value, hint, valueClass }) {
 }
 
 const STATUS_FILTERS = ["Semua", "Pengajuan", "Disetujui", "Ditolak"];
-const EMPTY_FORM = { outletId: "", type: "Keluar", category: "", amount: "", unitPrice: "", qty: "1", description: "", isPettyCash: true };
+const EMPTY_FORM = { outletId: "", type: "Keluar", category: "", items: [], amount: "", unitPrice: "", qty: "1", description: "", isPettyCash: true };
 
 /** "3 × Rp 23.000" untuk Uang Keluar dengan qty ≠ 1. */
 function qtyBreakdown(row) {
@@ -301,6 +302,32 @@ export default function PettyCash() {
     return exists ? employees : [loggedInEmployee, ...employees];
   }, [employees, loggedInEmployee]);
 
+  // Item turunan kategori (WMS): dipilih admin di sini saat ACC, bukan di POS
+  const [catItems, setCatItems] = useState([]);
+  const editCategoryId = useMemo(() => {
+    const c = categories.find((x) => (x.label || x.name) === editForm.category || x.name === editForm.category);
+    return c?.id || null;
+  }, [categories, editForm.category]);
+  useEffect(() => {
+    if (!detailRow || editForm.type === "Masuk" || !editCategoryId) { setCatItems([]); return undefined; }
+    let alive = true;
+    api(`/waschen/petty-cash-categories/${editCategoryId}/items`)
+      .then((r) => { if (alive) setCatItems(r.data || []); })
+      .catch(() => { if (alive) setCatItems([]); });
+    return () => { alive = false; };
+  }, [detailRow, editForm.type, editCategoryId]);
+  // Semua item inventori — boleh pilih item di luar turunan kategori (hanya peringatan)
+  const [allItems, setAllItems] = useState([]);
+  useEffect(() => {
+    if (!detailRow || editForm.type === "Masuk" || allItems.length) return undefined;
+    let alive = true;
+    api("/waschen/petty-cash-categories/inventory-items")
+      .then((r) => { if (alive) setAllItems(r.data || []); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [detailRow, editForm.type, allItems.length]);
+
+
   const categoryOptions = useMemo(() => {
     const labels = categories.map((c) => c.label || c.name).filter(Boolean);
     if (editForm.category && !labels.includes(editForm.category)) {
@@ -324,6 +351,7 @@ export default function PettyCash() {
       outletId: String(row.outletId || ""),
       type: row.type || "Keluar",
       category: row.category || "",
+      items: pettyItemsToRows(row.items),
       amount: String(row.amount ?? ""),
       // Uang Keluar: harga satuan × qty (data lama: qty 1, harga satuan = nominal)
       unitPrice: String(Math.round(Number(row.unitPrice ?? row.amount) || 0) || ""),
@@ -351,6 +379,8 @@ export default function PettyCash() {
   };
 
   const saveEdit = async () => {
+    const itemErr = editIsKeluar ? pettyItemsError(editForm.items) : "";
+    if (itemErr) { showToast("error", itemErr); return false; }
     if (!detailRow) return;
     if (!editForm.outletId) {
       showToast("error", "Outlet wajib dipilih");
@@ -382,6 +412,7 @@ export default function PettyCash() {
         ...(editIsKeluar ? { unitPrice: Number(editForm.unitPrice), qty: Math.round(editQty * 100) / 100 } : {}),
         description: editForm.description.trim() || null,
         isPettyCash: editForm.isPettyCash !== false,
+        ...(editIsKeluar ? { items: rowsToPettyItemsPayload(editForm.items) } : {}),
       }),
     });
     return true;
@@ -409,9 +440,14 @@ export default function PettyCash() {
       showToast("error", "Petugas yang menyetujui wajib diisi");
       return;
     }
+    if (editIsKeluar && catItems.length && !(editForm.items || []).some((r) => r.itemId)) {
+      showToast("error", "Pilih item barang yang dibeli sebelum menyetujui");
+      return;
+    }
     setSubmitting(true);
     try {
-      await saveEdit();
+      const saved = await saveEdit();
+      if (!saved) return;
       await api(`/waschen/petty-cash/${detailRow.id}/approve`, {
         method: "PATCH",
         body: JSON.stringify({ employeeId: Number(modalEmployeeId), approvalNotes: approveNote.trim() || null }),
@@ -984,6 +1020,25 @@ export default function PettyCash() {
                       ))}
                     </select>
                   </Field>
+
+                  {editIsKeluar && (
+                    <Field label="Item barang yang dibeli">
+                      <PettyItemsEditor
+                        value={editForm.items}
+                        onChange={(items) => setEditForm((p) => ({ ...p, items }))}
+                        catItems={catItems}
+                        allItems={allItems}
+                        category={editForm.category}
+                        nominal={editTotal}
+                        required={catItems.length > 0}
+                        disabled={submitting}
+                        inputCls={INPUT_CLS}
+                      />
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        {catItems.length ? "Wajib minimal 1 item sebelum disetujui." : "Opsional."} Setelah disetujui, tiap item masuk ke Barang Masuk outlet.
+                      </p>
+                    </Field>
+                  )}
 
                   <Field label="Keterangan">
                     <textarea

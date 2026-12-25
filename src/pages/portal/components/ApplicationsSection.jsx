@@ -8,6 +8,13 @@ export default function ApplicationsSection({ apps, searchQuery, setSearchQuery 
 
   const getAppIcon = (appName) => {
     const name = appName.toLowerCase();
+    if (name.includes("warehouse") || name.includes("gudang"))
+      return (
+        <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="1.8">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 9.5L12 4l9 5.5V20a1 1 0 01-1 1H4a1 1 0 01-1-1V9.5z" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M7 21v-8h10v8M7 16h10" />
+        </svg>
+      );
     if (name.includes("finance") || name.includes("keuangan"))
       return (
         <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2">
@@ -180,6 +187,7 @@ export default function ApplicationsSection({ apps, searchQuery, setSearchQuery 
 
   const getAppIconBg = (appName) => {
     const name = appName.toLowerCase();
+    if (name.includes("warehouse") || name.includes("gudang")) return "bg-gradient-to-br from-[#420a2c] to-[#8a2a5f]";
     if (name.includes("finance") || name.includes("keuangan")) return "bg-gradient-to-br from-emerald-600 to-teal-600";
     if (name.includes("project management 2.0") || name.includes("project-management-v2") || name.includes("pm 2.0")) return "bg-blue-950";
     if (name.includes("pengajuan ikm")) return "bg-[#1D4F91]";
