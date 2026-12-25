@@ -136,6 +136,7 @@ function PaymentHistory({ customerId, onLoaded }) {
             <div className="w-24 shrink-0 text-xs">
               <p className="font-semibold text-slate-800">{fmtDateShort(r.created_at)}</p>
               <p className="text-[10px] text-slate-400">{r.payment_method || "—"}</p>
+              {r.outlet_name && <p className="mt-0.5 truncate text-[10px] font-semibold text-[#5f1340]" title={`Top up di ${r.outlet_name}`}>{r.outlet_name}</p>}
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -249,7 +250,7 @@ function MembershipDetail({ row, onClose }) {
               <InfoRow label="Mulai">{fmtDateShort(row.start_date)}</InfoRow>
               <InfoRow label="Berakhir">{row.end_date ? fmtDateShort(row.end_date) : "—"}</InfoRow>
               <InfoRow label="Status"><StatusBadge expired={row.expired} /></InfoRow>
-              <InfoRow label="Outlet">{row.outlet_name || "—"}</InfoRow>
+              <InfoRow label="Outlet membership">{row.outlet_name || "—"}</InfoRow>
               <InfoRow label="Telepon">{row.phone || "—"}</InfoRow>
               <InfoRow label="Alamat"><span className="break-words">{addressOf(row) || "—"}</span></InfoRow>
             </dl>
@@ -533,7 +534,7 @@ export default function Membership() {
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Akumulasi Top Up Member</p>
             <p className="mt-0.5 text-2xl font-bold text-slate-800">{formatRupiah(meta.topUpTotal)}</p>
-            <p className="mt-0.5 truncate text-xs text-slate-500">Seluruh riwayat top up member yang tampil</p>
+            <p className="mt-0.5 truncate text-xs text-slate-500">{outletId ? "Top up di outlet terpilih, member yang tampil" : "Seluruh riwayat top up member yang tampil"}</p>
           </div>
         </div>
       </div>
