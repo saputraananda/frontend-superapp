@@ -45,14 +45,6 @@ const MONTH_NAMES = [
   "Juli", "Agustus", "September", "Oktober", "November", "Desember"
 ];
 
-const OUTLET_OPTIONS = [
-  "Citra Gran",
-  "Sentra Eropa",
-  "Raffles Hills",
-  "Legenda Wisata",
-  "Canadian",
-];
-
 const SERVICE_TAG_OPTIONS = [
   "Cuci Sofa",
   "Cuci Kasur",
@@ -179,15 +171,26 @@ export default function CrossSellWaschenCleanox() {
   // ───────────────────────────────────────────────────────────────────────────
   const [newStaffName, setNewStaffName] = useState("");
   const [newStaffPosition, setNewStaffPosition] = useState("Frontliner");
-  const [newStaffOutlet, setNewStaffOutlet] = useState("Citra Gran");
+  const [newStaffOutlet, setNewStaffOutlet] = useState("");
   const [submittingStaff, setSubmittingStaff] = useState(false);
   const [editStaffModal, setEditStaffModal] = useState(null);
   const [staffFilterOutlet, setStaffFilterOutlet] = useState("all");
   const [staffFilterActive, setStaffFilterActive] = useState("all");
+  const [outletOptions, setOutletOptions] = useState([]);
 
   // ───────────────────────────────────────────────────────────────────────────
   // DATA FETCHING
   // ───────────────────────────────────────────────────────────────────────────
+  const fetchOutlets = async () => {
+    try {
+      const res = await api("/cleanox/cross-sell/outlets");
+      setOutletOptions(res.outlets || []);
+    } catch (err) {
+      console.error("Gagal load cabang:", err);
+      showToast("Gagal mengambil daftar cabang", "error");
+    }
+  };
+
   const fetchStaffList = async () => {
     try {
       setLoadingStaff(true);
@@ -266,6 +269,7 @@ export default function CrossSellWaschenCleanox() {
 
   // Initial load
   useEffect(() => {
+    fetchOutlets();
     fetchStaffList();
     fetchTargetConfig();
   }, []);
@@ -852,7 +856,7 @@ export default function CrossSellWaschenCleanox() {
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800 focus:border-[#1b3459] focus:outline-none focus:ring-1 focus:ring-[#1b3459]"
                   >
                     <option value="">Pilih Cabang Waschen...</option>
-                    {OUTLET_OPTIONS.map((outlet) => (
+                    {outletOptions.map((outlet) => (
                       <option key={outlet} value={outlet}>
                         {outlet}
                       </option>
@@ -1151,7 +1155,7 @@ export default function CrossSellWaschenCleanox() {
                   className="w-full rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 focus:border-[#1b3459] focus:outline-none"
                 >
                   <option value="all">Semua Cabang</option>
-                  {OUTLET_OPTIONS.map((o) => (
+                  {outletOptions.map((o) => (
                     <option key={o} value={o}>
                       {o}
                     </option>
@@ -1692,7 +1696,7 @@ export default function CrossSellWaschenCleanox() {
                   className="rounded-lg border border-slate-200 px-2 py-1 text-xs text-slate-700 focus:outline-none"
                 >
                   <option value="all">Semua Outlet</option>
-                  {OUTLET_OPTIONS.map((o) => (
+                  {outletOptions.map((o) => (
                     <option key={o} value={o}>
                       {o}
                     </option>
@@ -1849,7 +1853,8 @@ export default function CrossSellWaschenCleanox() {
                   required
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800 focus:border-[#1b3459] focus:outline-none"
                 >
-                  {OUTLET_OPTIONS.map((outlet) => (
+                  <option value="">Pilih cabang...</option>
+                  {outletOptions.map((outlet) => (
                     <option key={outlet} value={outlet}>
                       {outlet}
                     </option>
@@ -1926,7 +1931,7 @@ export default function CrossSellWaschenCleanox() {
                     required
                     className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs text-slate-800 focus:outline-none"
                   >
-                    {OUTLET_OPTIONS.map((o) => (
+                    {outletOptions.map((o) => (
                       <option key={o} value={o}>{o}</option>
                     ))}
                   </select>
@@ -2128,11 +2133,12 @@ export default function CrossSellWaschenCleanox() {
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Ruko / Outlet</label>
                 <select
-                  value={editStaffModal.outlet || "Citra Gran"}
+                  value={editStaffModal.outlet || ""}
                   onChange={(e) => setEditStaffModal({ ...editStaffModal, outlet: e.target.value })}
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:outline-none"
                 >
-                  {OUTLET_OPTIONS.map((o) => (
+                  <option value="">Pilih cabang...</option>
+                  {outletOptions.map((o) => (
                     <option key={o} value={o}>{o}</option>
                   ))}
                 </select>
