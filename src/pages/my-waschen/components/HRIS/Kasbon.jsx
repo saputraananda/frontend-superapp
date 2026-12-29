@@ -6,6 +6,7 @@ import {
   HiOutlineCheckCircle,
   HiOutlineXMark,
   HiOutlineTrash,
+  HiOutlinePencilSquare,
   HiOutlineExclamationTriangle,
   HiOutlineMagnifyingGlass,
   HiOutlineClock,
@@ -191,7 +192,7 @@ function KasbonDetailBody({ detail, submitting, onPay, onPhoto }) {
             <DetailItem label="Catatan proses" wide>{detail.process_note}</DetailItem>
             <DetailItem label="Disetujui oleh">{detail.approved_by_name}</DetailItem>
             <DetailItem label="Disetujui pada">{detail.approved_at && fmtDateTime(detail.approved_at)}</DetailItem>
-            <DetailItem label="Alasan persetujuan" wide>{detail.approved_note}</DetailItem>
+            <DetailItem label="Alasan persetujuan" wide>{detail.approved_note !== detail.purpose && detail.approved_note}</DetailItem>
             <DetailItem label="Alasan penolakan" wide tone="text-rose-700">{detail.rejection_note}</DetailItem>
           </dl>
         </DetailSection>
@@ -274,6 +275,124 @@ function KasbonDetailBody({ detail, submitting, onPay, onPhoto }) {
   );
 }
 
+/** Ubah kasbon/pinjaman yang sudah disetujui. Termin lunas dikunci, sisanya dibagi ulang (aturan sama dengan API). */
+function EditKasbonModal({ row, submitting, onClose, onSubmit }) {
+  const isLoan = row.type === "pinjaman";
+  const isAdminEntry = Boolean(Number(row.is_opening_balance));
+  const pays = (row.payments || []).map((p, i) => ({ ...p, no: Number(p.installment_no) || i + 1 }));
+  const paid = pays.filter((p) => p.status === "terbayar");
+  const open = pays.filter((p) => p.status !== "terbayar");
+  const paidTotal = paid.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  const oldAmount = Math.round(Number(row.amount_approved ?? row.amount_requested) || 0);
+  const oldTenor = Math.max(1, Number(row.tenor_count) || 1);
+  const oldMonth = open[0]?.due_date?.slice(0, 7) || "";
+
+  const [form, setForm] = useState({
+    amount: String(oldAmount),
+    tenor: String(oldTenor),
+    date: String(row.submission_date || "").slice(0, 10),
+    month: oldMonth,
+    method: row.payment_method || "potong_gaji",
+    note: (isAdminEntry ? row.purpose : row.approved_note) || "",
+  });
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+
+  const amount = Number(form.amount) || 0;
+  const tenor = isLoan ? Number(form.tenor) || 0 : 1;
+  const tenorValid = tenor >= 1 && tenor <= 36;
+  const remainder = amount - paidTotal;
+  const changed = amount !== oldAmount || tenor !== oldTenor || pays.length === 0;
+  const openNos = new Set(open.map((p) => p.no));
+  const paidNos = new Set(paid.map((p) => p.no));
+  const targetNos = !changed ? [...openNos]
+    : remainder <= 0 || !tenorValid ? []
+      : !isLoan ? [1]
+        : Array.from({ length: tenor }, (_, i) => i + 1).filter((no) => openNos.has(no) || !paidNos.has(no));
+  const autoMonth = billingMonthOf(form.date);
+  const month = form.month || autoMonth;
+  const months = autoMonth
+    ? [...new Set([oldMonth, month, ...Array.from({ length: 13 }, (_, i) => addMonths(autoMonth, i))])].filter(Boolean).sort()
+    : [];
+  const span = targetNos.length ? targetNos[targetNos.length - 1] - targetNos[0] + 1 : 1;
+  const perTerm = targetNos.length ? Math.floor(remainder / targetNos.length) : 0;
+
+  return (
+    <div data-modal-root className="fixed inset-0 z-[105] flex items-center justify-center overflow-hidden overscroll-none bg-slate-900/50 p-4 backdrop-blur-sm">
+      <div className="flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4">
+          <div>
+            <h3 className="text-base font-bold text-slate-800">Ubah {isLoan ? "Pinjaman" : "Kasbon"}</h3>
+            <p className="mt-0.5 text-xs text-slate-500">{fmtEmployeeName(row.employee_name)}</p>
+          </div>
+          <button type="button" aria-label="Tutup" onClick={onClose} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100"><HiOutlineXMark className="h-5 w-5" /></button>
+        </div>
+        <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto px-6 py-5 sm:grid-cols-2">
+          {paidTotal > 0 && (
+            <p className="rounded-xl bg-slate-50 px-3 py-2.5 text-sm text-slate-600 sm:col-span-2">
+              Sudah dibayar {fmtIDR(paidTotal)}. Pembayaran ini tidak berubah, hanya sisanya yang dihitung ulang.
+            </p>
+          )}
+          <div>
+            <label htmlFor="edit-amount" className={labelCls}>Total {isLoan ? "pinjaman" : "kasbon"}</label>
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-400">Rp</span>
+              <input id="edit-amount" type="text" inputMode="numeric" value={formatDigits(form.amount)} onChange={(e) => set({ amount: e.target.value.replace(/\D/g, "") })} className={`${fieldCls} pl-9`} />
+            </div>
+            {remainder < 0
+              ? <p className="mt-1.5 text-xs font-medium text-rose-600">Tidak boleh di bawah yang sudah dibayar.</p>
+              : !isAdminEntry && <p className="mt-1.5 text-xs text-slate-500">Diajukan {fmtIDR(row.amount_requested)}, maksimal segitu.</p>}
+          </div>
+          {isLoan && (
+            <div>
+              <label htmlFor="edit-tenor" className={labelCls}>Jumlah termin</label>
+              <input id="edit-tenor" type="text" inputMode="numeric" maxLength={2} value={form.tenor} onChange={(e) => set({ tenor: e.target.value.replace(/\D/g, "") })} className={fieldCls} />
+              {!tenorValid
+                ? <p className="mt-1.5 text-xs font-medium text-rose-600">Isi 1 sampai 36 termin.</p>
+                : changed && perTerm > 0 && <p className="mt-1.5 text-xs text-slate-500">Cicilan jadi {fmtIDR(perTerm)} untuk {targetNos.length} termin yang belum lunas.</p>}
+            </div>
+          )}
+          <div>
+            <label htmlFor="edit-date" className={labelCls}>Tanggal pengajuan</label>
+            {/* Belum ada yang dibayar: bulan tagihan ikut tanggal baru */}
+            <input id="edit-date" type="date" value={form.date} onChange={(e) => set({ date: e.target.value, ...(paid.length ? {} : { month: billingMonthOf(e.target.value) }) })} className={fieldCls} />
+          </div>
+          <div>
+            <label htmlFor="edit-method" className={labelCls}>Cara bayar</label>
+            <select id="edit-method" value={form.method} onChange={(e) => set({ method: e.target.value })} className={fieldCls}>
+              <option value="potong_gaji">Potong gaji</option>
+              <option value="langsung">Bayar langsung</option>
+            </select>
+          </div>
+          {targetNos.length > 0 && (
+            <div className="sm:col-span-2">
+              <label htmlFor="edit-month" className={labelCls}>{paid.length ? `Termin ${targetNos[0]} Ditagih Bulan` : "Mulai Ditagih Bulan"}</label>
+              <select id="edit-month" value={month} onChange={(e) => set({ month: e.target.value })} className={fieldCls}>
+                {months.map((m) => <option key={m} value={m}>{monthLabel(m)}{m === autoMonth ? " (sesuai tanggal)" : ""}</option>)}
+              </select>
+              <BillingInfo month={month} terms={span} />
+            </div>
+          )}
+          <div className="sm:col-span-2">
+            <label htmlFor="edit-note" className={labelCls}>{isAdminEntry ? "Keperluan" : "Alasan persetujuan"} <span className="font-normal text-slate-400">(opsional)</span></label>
+            <textarea id="edit-note" value={form.note} onChange={(e) => set({ note: e.target.value })} rows={2} maxLength={500} className={`${fieldCls} resize-none`} />
+          </div>
+        </div>
+        <div className="flex shrink-0 justify-end gap-2 border-t border-slate-100 px-6 py-4">
+          <button type="button" onClick={onClose} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Batal</button>
+          <button
+            type="button"
+            disabled={submitting || !amount || remainder < 0 || !tenorValid || !form.date}
+            onClick={() => onSubmit({ amount, tenor_count: tenor, submission_date: form.date, billing_month: month, payment_method: form.method, note: form.note.trim() })}
+            className="rounded-xl bg-[#5f1340] px-5 py-2 text-sm font-semibold text-white hover:bg-[#4d0f34] disabled:opacity-50"
+          >
+            Simpan
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function emptyOpening() {
   return {
     employee_id: "",
@@ -352,8 +471,9 @@ export default function Kasbon() {
   const [monitorSearch, setMonitorSearch] = useState("");
   const [monitorDetail, setMonitorDetail] = useState(null);
   const [opening, setOpening] = useState(emptyOpening);
+  const [editRow, setEditRow] = useState(null);
 
-  const modalOpen = Boolean(detail || monitorDetail || approveRow || rejectRow || deleteRow || payTarget || openingOpen || photoView);
+  const modalOpen = Boolean(detail || monitorDetail || approveRow || rejectRow || deleteRow || payTarget || openingOpen || editRow || photoView);
   useEffect(() => {
     if (!modalOpen) return undefined;
     const prevHtml = document.documentElement.style.overflow;
@@ -487,13 +607,13 @@ export default function Kasbon() {
     }
   };
 
-  const openMonitor = async (employeeId) => {
-    setMonitorDetail({ loading: true, employee_id: employeeId });
+  const openMonitor = async (employeeId, silent = false) => {
+    if (!silent) setMonitorDetail({ loading: true, employee_id: employeeId });
     try {
       const res = await api(`/waschen/hris/kasbon/monitor/${employeeId}`);
       setMonitorDetail(res.data);
     } catch (err) {
-      setMonitorDetail(null);
+      if (!silent) setMonitorDetail(null);
       showToast("error", err.message || "Gagal memuat riwayat");
     }
   };
@@ -504,6 +624,31 @@ export default function Kasbon() {
       setDetail(res.data);
     } catch (err) {
       showToast("error", err.message);
+    }
+  };
+
+  const openEdit = async (id) => {
+    try {
+      const res = await api(`/waschen/hris/kasbon/${id}`);
+      setEditRow(res.data);
+    } catch (err) {
+      showToast("error", err.message);
+    }
+  };
+
+  const submitEdit = async (payload) => {
+    setSubmitting(true);
+    try {
+      await api(`/waschen/hris/kasbon/${editRow.id}`, { method: "PUT", body: JSON.stringify(payload) });
+      showToast("success", "Perubahan disimpan");
+      const id = editRow.id;
+      setEditRow(null);
+      if (detail?.id === id) openDetail(id);
+      load();
+    } catch (err) {
+      showToast("error", err.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -612,8 +757,14 @@ export default function Kasbon() {
       showToast("success", res.message || "Pembayaran dicatat");
       const kasbonId = payTarget.kasbonId;
       setPayTarget(null);
-      openDetail(kasbonId);
-      load();
+      if (monitorDetail) {
+        // Dibayar dari Pantau Saldo: tetap di riwayat karyawan, angkanya diperbarui
+        openMonitor(monitorDetail.employee_id, true);
+        loadMonitor(true);
+      } else {
+        openDetail(kasbonId);
+      }
+      load(true);
     } catch (err) {
       showToast("error", err.message);
     } finally {
@@ -879,6 +1030,7 @@ export default function Kasbon() {
                   submitting={submitting}
                   cicilanPct={cicilanPct}
                   onDetail={openDetail}
+                  onEdit={openEdit}
                   onApprove={openApprove}
                   onReject={openReject}
                   onDelete={setDeleteRow}
@@ -946,6 +1098,11 @@ export default function Kasbon() {
                               <HiOutlineXMark className="h-3.5 w-3.5" /> Tolak
                             </button>
                           </>
+                        )}
+                        {r.status === "disetujui" && (
+                          <button type="button" disabled={submitting} onClick={() => openEdit(r.id)} className={`${actionBtn} border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}>
+                            <HiOutlinePencilSquare className="h-3.5 w-3.5" /> Ubah
+                          </button>
                         )}
                         <button type="button" disabled={submitting} onClick={() => setDeleteRow(r)} className={`${actionBtn} border-rose-200 bg-white text-rose-600 hover:bg-rose-50`}>
                           <HiOutlineTrash className="h-3.5 w-3.5" /> Hapus
@@ -1061,7 +1218,7 @@ export default function Kasbon() {
               <div className="px-6 py-10 text-center text-sm text-slate-400">Memuat...</div>
             ) : (
               <div className="overflow-y-auto px-6 py-5">
-                <div className="grid grid-cols-5 gap-3 rounded-xl bg-slate-50 p-3 text-center">
+                <div className="grid grid-cols-3 gap-3 rounded-xl bg-slate-50 p-3 text-center sm:grid-cols-5">
                   <div><p className="text-[11px] font-semibold uppercase text-slate-400">Limit</p><p className="mt-1 text-sm font-bold text-slate-800">{fmtIDR(monitorDetail.limit)}</p></div>
                   <div><p className="text-[11px] font-semibold uppercase text-slate-400">Pinjaman</p><p className="mt-1 text-sm font-bold text-[#5f1340]">{fmtIDR(monitorDetail.pinjaman)}</p></div>
                   <div><p className="text-[11px] font-semibold uppercase text-slate-400">Kasbon</p><p className="mt-1 text-sm font-bold text-sky-700">{fmtIDR(monitorDetail.kasbon)}</p></div>
@@ -1096,18 +1253,32 @@ export default function Kasbon() {
                       {item.rejection_note && <p className="mt-2 text-xs text-rose-600">{item.rejection_note}</p>}
                       {item.payments.length > 0 && (
                         <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-3">
-                          {item.payments.map((pay) => (
-                            <div key={pay.id} className="flex items-center justify-between gap-3 text-xs">
-                              <span className="text-slate-500">{item.type === "kasbon" ? "Pembayaran" : `Termin ${pay.installment_no || "—"}`} · {fmtDateShort(pay.due_date)}</span>
-                              <span className="font-semibold text-slate-700">{fmtIDR(pay.amount)}</span>
-                              <span className="flex items-center gap-2">
-                                {pay.proof_url && (
-                                  <button type="button" onClick={() => setPhotoView({ url: pay.proof_url, label: "Bukti pembayaran" })} className="font-semibold text-blue-700">Bukti</button>
-                                )}
-                                <span className={pay.status === "terbayar" ? "font-semibold text-emerald-700" : "font-semibold text-amber-700"}>{pay.status === "terbayar" ? "Lunas" : "Belum"}</span>
-                              </span>
-                            </div>
-                          ))}
+                          {item.payments.map((pay) => {
+                            const isPaid = pay.status === "terbayar";
+                            const late = !isPaid && pay.due_date && pay.due_date < todayLocalISO();
+                            const isRest = !isPaid && item.payments.some((x) => x.status === "terbayar" && x.installment_no === pay.installment_no);
+                            return (
+                              <div key={pay.id} className="grid min-h-9 grid-cols-[minmax(0,1fr)_auto_6.5rem] items-center gap-3 text-xs">
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-slate-700">{item.type === "kasbon" ? "Pembayaran" : `Termin ${pay.installment_no || "—"}`}{isRest ? " (sisa)" : ""}</p>
+                                  <p className={late ? "text-rose-600" : "text-slate-500"}>{fmtDateShort(pay.due_date)}{late ? ", sudah lewat" : ""}</p>
+                                </div>
+                                <span className="text-right font-semibold tabular-nums text-slate-700">{fmtIDR(pay.amount)}</span>
+                                <span className="flex items-center justify-end gap-2">
+                                  {pay.proof_url && (
+                                    <button type="button" onClick={() => setPhotoView({ url: pay.proof_url, label: "Bukti pembayaran" })} className="font-semibold text-blue-700">Bukti</button>
+                                  )}
+                                  {isPaid ? (
+                                    <span className="font-semibold text-emerald-700">Lunas</span>
+                                  ) : item.status === "disetujui" ? (
+                                    <button type="button" disabled={submitting} onClick={() => openPay(item, pay)} className="whitespace-nowrap rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">Tandai lunas</button>
+                                  ) : (
+                                    <span className="font-semibold text-amber-700">Belum</span>
+                                  )}
+                                </span>
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
@@ -1135,8 +1306,16 @@ export default function Kasbon() {
               <button type="button" aria-label="Tutup" onClick={() => setDetail(null)} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100"><HiOutlineXMark className="h-5 w-5" /></button>
             </div>
             <KasbonDetailBody detail={detail} submitting={submitting} onPay={(p) => openPay(detail, p)} onPhoto={setPhotoView} />
+            {detail.status === "disetujui" && (
+              <div className="flex shrink-0 justify-end border-t border-slate-100 px-6 py-4">
+                <button type="button" onClick={() => setEditRow(detail)} className="inline-flex items-center gap-1.5 rounded-xl bg-[#5f1340] px-5 py-2 text-sm font-semibold text-white hover:bg-[#4d0f34]"><HiOutlinePencilSquare className="h-4 w-4" /> Ubah</button>
+              </div>
+            )}
           </div>
         </div>, document.body)}
+
+      {editRow && createPortal(
+        <EditKasbonModal key={editRow.id} row={editRow} submitting={submitting} onClose={() => setEditRow(null)} onSubmit={submitEdit} />, document.body)}
 
       {approveRow && createPortal(
         <div data-modal-root className="fixed inset-0 z-[100] flex items-center justify-center overflow-hidden overscroll-none bg-slate-900/50 p-4 backdrop-blur-sm">
