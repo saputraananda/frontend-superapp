@@ -78,6 +78,38 @@ function todayLocalISO() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+const monthLabel = (ym) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("id-ID", { month: "long", year: "numeric", timeZone: "UTC" });
+
+function addMonths(ym, delta) {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + delta, 1)).toISOString().slice(0, 7);
+}
+
+/** Bulan tagihan dari tanggal (cutoff 26–25): tgl 1–25 = bulan itu, 26 ke atas = bulan berikutnya. */
+function billingMonthOf(ymd) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd || "")) return "";
+  return addMonths(ymd.slice(0, 7), Number(ymd.slice(8)) >= 26 ? 1 : 0);
+}
+
+/** Keterangan jatuh tempo + peringatan bila periodenya sudah lewat. */
+function BillingInfo({ month, terms = 1 }) {
+  if (!month) return null;
+  const past = month < billingMonthOf(todayLocalISO());
+  return (
+    <>
+      <p className="mt-1.5 text-xs text-slate-500">
+        Jatuh tempo 25 {monthLabel(month)}
+        {terms > 1 ? `, lalu tiap bulan sampai 25 ${monthLabel(addMonths(month, terms - 1))}` : ""}.
+      </p>
+      {past && (
+        <p className="mt-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+          Periode {monthLabel(month)} sudah lewat. Tagihan yang belum ditandai lunas akan masuk tunggakan di payroll berikutnya.
+        </p>
+      )}
+    </>
+  );
+}
+
 function emptyOpening() {
   return {
     employee_id: "",
@@ -88,6 +120,7 @@ function emptyOpening() {
     payment_method: "potong_gaji",
     purpose: "",
     submission_date: todayLocalISO(),
+    billing_month: "", // kosong = otomatis dari tanggal
   };
 }
 
@@ -125,7 +158,6 @@ export default function Kasbon() {
   const [rows, setRows] = useState([]);
   const [summary, setSummary] = useState({ total: 0, pengajuan: 0, proses: 0, disetujui: 0, ditolak: 0 });
   const [allPeriods, setAllPeriods] = useState(false);
-  const [dbYears, setDbYears] = useState([]);
   const [statusFilter, setStatusFilter] = useState("pengajuan");
   const [typeFilter, setTypeFilter] = useState("Semua");
   const [search, setSearch] = useState("");
@@ -140,6 +172,7 @@ export default function Kasbon() {
   const [approveRow, setApproveRow] = useState(null);
   const [approveMethod, setApproveMethod] = useState("potong_gaji");
   const [approveAmount, setApproveAmount] = useState("");
+  const [approveTenor, setApproveTenor] = useState("");
   const [approveNote, setApproveNote] = useState("");
   const [limitInfo, setLimitInfo] = useState(null);
   const [payTarget, setPayTarget] = useState(null);
@@ -198,8 +231,6 @@ export default function Kasbon() {
       const res = await api(`/waschen/hris/kasbon?${q}`);
       setRows(res.data || []);
       setSummary(res.summary || { total: 0, pengajuan: 0, proses: 0, disetujui: 0, ditolak: 0 });
-      const years = Array.isArray(res.years) ? res.years.map(Number).filter((y) => y > 0) : [];
-      setDbYears(years);
     } catch (err) {
       if (silent) return;
       showToast("error", err.message || "Gagal memuat kasbon");
@@ -358,6 +389,7 @@ export default function Kasbon() {
     if (!row) return;
     setApproveMethod("potong_gaji");
     setApproveAmount(String(Math.round(Number(row.amount_requested) || 0)));
+    setApproveTenor(String(Math.max(1, Number(row.tenor_count) || 1)));
     setApproveNote("");
     setApproveRow(row);
     loadEmployeeLimit(row.employee_id, row.id);
@@ -378,6 +410,7 @@ export default function Kasbon() {
         body: JSON.stringify({
           payment_method: approveMethod,
           amount_approved: Number(approveAmount),
+          ...(approveRow.type === "pinjaman" ? { tenor_count: Number(approveTenor) } : {}),
           approved_note: approveNote.trim(),
         }),
       });
@@ -424,6 +457,17 @@ export default function Kasbon() {
     }
   };
 
+  const autoBillingMonth = billingMonthOf(opening.submission_date);
+  const billingMonth = opening.billing_month || autoBillingMonth;
+  const billingOptions = autoBillingMonth ? Array.from({ length: 13 }, (_, i) => addMonths(autoBillingMonth, i)) : [];
+  const openingTerms = opening.type === "pinjaman"
+    ? Math.max(1, (Number(opening.tenor_count) || 1) - (Number(opening.current_installment_no) || 1) + 1)
+    : 1;
+
+  const approveMonth = approveRow ? billingMonthOf(String(approveRow.submission_date || "").slice(0, 10)) : "";
+  const approveTenorValid = Number(approveTenor) >= 1 && Number(approveTenor) <= 36;
+  const approveTerms = approveRow?.type === "pinjaman" && approveTenorValid ? Number(approveTenor) : 1;
+
   const submitOpening = async () => {
     setSubmitting(true);
     try {
@@ -431,6 +475,7 @@ export default function Kasbon() {
         method: "POST",
         body: JSON.stringify({
           ...opening,
+          billing_month: billingMonth,
           employee_id: Number(opening.employee_id),
           amount: Number(opening.amount),
           tenor_count: Number(opening.tenor_count),
@@ -553,7 +598,7 @@ export default function Kasbon() {
               className="cursor-pointer rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 outline-none"
             >
               <option value="all">Semua Periode</option>
-              {(dbYears.length ? dbYears : [cutoff.selectedYear]).map((y) => <option key={y} value={y}>{y}</option>)}
+              {cutoff.years.map((y) => <option key={y} value={y}>{y}</option>)}
             </select>
             {!allPeriods && (cutoff.isCustomDate ? (
               <>
@@ -984,6 +1029,12 @@ export default function Kasbon() {
                   <p className="col-span-2 text-[11px] text-slate-400">Saldo sisa belum menghitung pengajuan ini.</p>
                 </div>
               )}
+              {approveMonth && (
+                <div>
+                  <p className="text-xs font-semibold text-slate-600">Mulai ditagih {monthLabel(approveMonth)}, sesuai tanggal pengajuan {fmtDateShort(approveRow.submission_date)}</p>
+                  <BillingInfo month={approveMonth} terms={approveTerms} />
+                </div>
+              )}
               <div>
                 <label className={labelCls}>Nominal disetujui</label>
                 <div className="relative">
@@ -991,6 +1042,20 @@ export default function Kasbon() {
                   <input type="text" inputMode="numeric" value={formatDigits(approveAmount)} onChange={(e) => setApproveAmount(e.target.value.replace(/\D/g, ""))} className={`${fieldCls} pl-9`} placeholder="500.000" />
                 </div>
               </div>
+              {approveRow.type === "pinjaman" && (
+                <div>
+                  <label htmlFor="approve-tenor" className={labelCls}>Jumlah termin</label>
+                  <input id="approve-tenor" type="text" inputMode="numeric" maxLength={2} value={approveTenor} onChange={(e) => setApproveTenor(e.target.value.replace(/\D/g, ""))} className={fieldCls} />
+                  {approveTenorValid ? (
+                    <p className="mt-1.5 text-xs text-slate-500">
+                      Cicilan {fmtIDR(Math.floor((Number(approveAmount) || 0) / approveTerms))} per bulan
+                      {approveTerms !== (Number(approveRow.tenor_count) || 1) ? `. Pengajuan awal ${approveRow.tenor_count || 1} termin.` : "."}
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 text-xs font-medium text-rose-600">Isi 1 sampai 36 termin.</p>
+                  )}
+                </div>
+              )}
               <div>
                 <label className={labelCls}>Cara bayar</label>
                 <select value={approveMethod} onChange={(e) => setApproveMethod(e.target.value)} className={fieldCls}>
@@ -1005,7 +1070,7 @@ export default function Kasbon() {
             </div>
             <div className="flex justify-end gap-2 border-t border-slate-100 px-6 py-4">
               <button type="button" onClick={() => setApproveRow(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Batal</button>
-              <button type="button" disabled={submitting} onClick={submitApprove} className="rounded-xl bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">Setujui</button>
+              <button type="button" disabled={submitting || (approveRow.type === "pinjaman" && !approveTenorValid)} onClick={submitApprove} className="rounded-xl bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">Setujui</button>
             </div>
           </div>
         </div>, document.body)}
@@ -1018,7 +1083,7 @@ export default function Kasbon() {
               <button type="button" onClick={() => setOpeningOpen(false)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100"><HiOutlineXMark className="h-5 w-5" /></button>
             </div>
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
-              <p className="text-sm text-slate-500">Isi saldo terakhir yang masih berjalan. Termin sebelum jatuh tempo sekarang dicatat sudah lunas.</p>
+              <p className="text-sm text-slate-500">Isi saldo terakhir yang masih berjalan. Termin sebelum bulan mulai ditagih dicatat sudah lunas.</p>
               <div>
                 <label className={labelCls}>Karyawan</label>
                 <input
@@ -1066,7 +1131,17 @@ export default function Kasbon() {
               </div>
               <div>
                 <label className={labelCls}>Tanggal</label>
-                <input type="date" value={opening.submission_date} onChange={(e) => setOpening((p) => ({ ...p, submission_date: e.target.value }))} className={fieldCls} />
+                <input type="date" value={opening.submission_date} onChange={(e) => setOpening((p) => ({ ...p, submission_date: e.target.value, billing_month: "" }))} className={fieldCls} />
+              </div>
+              <div>
+                <label htmlFor="opening-billing-month" className={labelCls}>Mulai Ditagih Bulan</label>
+                <select id="opening-billing-month" value={billingMonth} disabled={!billingMonth} onChange={(e) => setOpening((p) => ({ ...p, billing_month: e.target.value }))} className={fieldCls}>
+                  {!billingMonth && <option value="">Isi tanggal dulu</option>}
+                  {billingOptions.map((m) => (
+                    <option key={m} value={m}>{monthLabel(m)}{m === autoBillingMonth ? " (sesuai tanggal)" : ""}</option>
+                  ))}
+                </select>
+                <BillingInfo month={billingMonth} terms={openingTerms} />
               </div>
               <div>
                 <label className={labelCls}>{opening.type === "pinjaman" ? "Saldo Terakhir Pinjaman" : "Saldo Terakhir Kasbon"}</label>
@@ -1082,7 +1157,7 @@ export default function Kasbon() {
                     <input type="number" min="1" max="36" value={opening.tenor_count} onChange={(e) => setOpening((p) => ({ ...p, tenor_count: e.target.value }))} className={fieldCls} />
                   </div>
                   <div>
-                    <label className={labelCls}>Termin jatuh tempo sekarang</label>
+                    <label className={labelCls}>Mulai dari termin ke-</label>
                     <input type="number" min="1" value={opening.current_installment_no} onChange={(e) => setOpening((p) => ({ ...p, current_installment_no: e.target.value }))} className={fieldCls} />
                   </div>
                   <p className="col-span-2 text-[11px] text-slate-400">Limit bulan ini hanya memotong cicilan per termin, bukan total saldo pinjaman.</p>
