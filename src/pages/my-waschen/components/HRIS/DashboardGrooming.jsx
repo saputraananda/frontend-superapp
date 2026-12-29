@@ -380,7 +380,7 @@ export default function DashboardGrooming() {
                                             <p className="text-[11px] font-bold text-slate-800 truncate">{p.uploaded_by_name || "—"}</p>
                                             <p className="flex flex-wrap items-center gap-1 pt-0.5">
                                               <span className="rounded-full bg-[#5f1340]/10 px-2 py-0.5 text-[10px] font-bold text-[#5f1340]">{p.role_code || "—"}</span>
-                                              <span className="text-[10px] font-semibold text-slate-600">{outletById.get(String(p.outlet_id))?.name || "—"}</span>
+                                              <span className="text-[10px] font-semibold text-slate-600">{outletById.get(String(p.outlet_id))?.name || p.location_name || "—"}</span>
                                             </p>
                                             <p className="text-[10px] text-slate-400">{fmtDateTime(p.taken_at)}</p>
                                           </div>
