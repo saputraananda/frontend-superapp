@@ -27,6 +27,7 @@ import {
   TABLE_SECTION,
   cn,
   fmtDateShort,
+  fmtDateTime,
   fmtIDR,
   kasbonStatusBadge,
   capitalizeStatus,
@@ -107,6 +108,169 @@ function BillingInfo({ month, terms = 1 }) {
         </p>
       )}
     </>
+  );
+}
+
+const PAYMENT_METHOD_LABEL = { potong_gaji: "Potong gaji", langsung: "Bayar langsung", transfer: "Transfer", tunai: "Tunai" };
+const payMethodLabel = (m) => (m ? PAYMENT_METHOD_LABEL[m] || capitalizeStatus(String(m).replace(/_/g, " ")) : "");
+
+function DetailSection({ title, children }) {
+  return (
+    <section className="border-t border-slate-100 pt-4">
+      <h4 className="mb-3 text-sm font-bold text-slate-800">{title}</h4>
+      {children}
+    </section>
+  );
+}
+
+function DetailItem({ label, children, wide = false, tone = "text-slate-800" }) {
+  if (children == null || children === "" || children === false) return null;
+  return (
+    <div className={wide ? "col-span-2" : "min-w-0"}>
+      <dt className="text-xs text-slate-500">{label}</dt>
+      <dd className={`mt-0.5 break-words text-sm font-medium ${tone}`}>{children}</dd>
+    </div>
+  );
+}
+
+/** Isi modal detail kasbon/pinjaman: rincian, persetujuan, saldo karyawan, dan jadwal pembayaran. */
+function KasbonDetailBody({ detail, submitting, onPay, onPhoto }) {
+  const isLoan = detail.type === "pinjaman";
+  const pending = detail.status === "pengajuan" || detail.status === "proses";
+  const rejected = detail.status === "ditolak";
+  const payments = detail.payments || [];
+  const today = todayLocalISO();
+  const terms = Math.max(1, Number(detail.tenor_count) || 1);
+  const amount = Number(detail.amount_approved ?? detail.amount_requested) || 0;
+  const perTerm = Number(detail.installment_amount) || Math.floor(amount / terms);
+  const unpaid = payments.filter((p) => p.status !== "terbayar");
+  const unpaidTotal = unpaid.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  const paidCount = payments.length - unpaid.length;
+  const startMonth = payments[0]?.due_date?.slice(0, 7) || (pending ? billingMonthOf(detail.submission_date) : "");
+  const endMonth = payments.length ? payments[payments.length - 1].due_date?.slice(0, 7) : startMonth && addMonths(startMonth, terms - 1);
+  const others = detail.others || [];
+  const dl = "grid grid-cols-2 gap-x-4 gap-y-3";
+
+  return (
+    <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <p className="text-xs text-slate-500">{detail.is_opening_balance ? "Nominal" : "Diajukan"}</p>
+          <p className="mt-0.5 text-lg font-bold text-[#5f1340]">{fmtIDR(detail.amount_requested)}</p>
+        </div>
+        <div>
+          <p className="text-xs text-slate-500">Disetujui</p>
+          {detail.amount_approved != null && !rejected
+            ? <p className="mt-0.5 text-lg font-bold text-emerald-700">{fmtIDR(detail.amount_approved)}</p>
+            : <p className={`mt-1 text-sm font-semibold ${rejected ? "text-rose-700" : "text-amber-700"}`}>{rejected ? "Ditolak" : "Menunggu persetujuan"}</p>}
+        </div>
+      </div>
+
+      <DetailSection title="Rincian">
+        <dl className={dl}>
+          <DetailItem label="Tanggal pengajuan">{fmtDateShort(detail.submission_date)}</DetailItem>
+          <DetailItem label={detail.is_opening_balance ? "Ditambah admin pada" : "Dikirim pada"}>{detail.created_at && fmtDateTime(detail.created_at)}</DetailItem>
+          {isLoan && <DetailItem label="Jumlah termin">{`${terms} termin`}</DetailItem>}
+          {isLoan && <DetailItem label="Cicilan per bulan">{fmtIDR(perTerm)}</DetailItem>}
+          {startMonth && <DetailItem label="Mulai ditagih">{`25 ${monthLabel(startMonth)}`}</DetailItem>}
+          {startMonth && isLoan && <DetailItem label="Tagihan terakhir">{`25 ${monthLabel(endMonth)}`}</DetailItem>}
+          <DetailItem label="Cara bayar">{payMethodLabel(detail.payment_method) || (pending ? "Dipilih saat disetujui" : "")}</DetailItem>
+          <DetailItem label="Keperluan" wide>{detail.purpose}</DetailItem>
+          <DetailItem label="Catatan" wide>{detail.notes}</DetailItem>
+          <DetailItem label="Bukti pengajuan" wide>
+            {detail.proof_url ? <PhotoThumb url={detail.proof_url} label="Bukti pengajuan" onView={onPhoto} /> : "Tidak dilampirkan"}
+          </DetailItem>
+        </dl>
+      </DetailSection>
+
+      {(detail.process_by_name || detail.approved_by_name || detail.rejection_note) && (
+        <DetailSection title={rejected ? "Penolakan" : "Persetujuan"}>
+          <dl className={dl}>
+            <DetailItem label="Diproses oleh">{detail.process_by_name}</DetailItem>
+            <DetailItem label="Diproses pada">{detail.process_at && fmtDateTime(detail.process_at)}</DetailItem>
+            <DetailItem label="Catatan proses" wide>{detail.process_note}</DetailItem>
+            <DetailItem label="Disetujui oleh">{detail.approved_by_name}</DetailItem>
+            <DetailItem label="Disetujui pada">{detail.approved_at && fmtDateTime(detail.approved_at)}</DetailItem>
+            <DetailItem label="Alasan persetujuan" wide>{detail.approved_note}</DetailItem>
+            <DetailItem label="Alasan penolakan" wide tone="text-rose-700">{detail.rejection_note}</DetailItem>
+          </dl>
+        </DetailSection>
+      )}
+
+      {detail.balance && (
+        <DetailSection title="Saldo karyawan saat ini">
+          {detail.balance.has_salary ? (
+            <dl className={dl}>
+              <DetailItem label="Limit">{fmtIDR(detail.balance.limit)}</DetailItem>
+              <DetailItem label={pending ? "Sisa sebelum pengajuan ini" : "Sisa"} tone="text-emerald-700">{fmtIDR(detail.balance.sisa)}</DetailItem>
+              {pending && (
+                <DetailItem label="Sisa jika disetujui" wide tone={detail.balance.sisa < perTerm ? "text-rose-700" : "text-slate-800"}>
+                  {detail.balance.sisa < perTerm
+                    ? `Tidak cukup, kurang ${fmtIDR(perTerm - detail.balance.sisa)}`
+                    : fmtIDR(detail.balance.sisa - perTerm)}
+                </DetailItem>
+              )}
+            </dl>
+          ) : <p className="text-sm text-slate-500">Gaji karyawan belum diisi, jadi limit belum bisa dihitung.</p>}
+          <p className="mb-2 mt-4 text-xs text-slate-500">Kasbon dan pinjaman lain yang belum selesai</p>
+          {others.length === 0 ? <p className="text-sm font-medium text-slate-800">Tidak ada</p> : (
+            <ul className="divide-y divide-slate-100 rounded-xl border border-slate-100">
+              {others.map((o) => (
+                <li key={o.id} className="flex items-start justify-between gap-3 px-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-800">{capitalizeStatus(o.type)} {fmtIDR(o.amount)}</p>
+                    <p className="text-xs text-slate-500">{fmtDateShort(o.submission_date)}</p>
+                  </div>
+                  <p className="shrink-0 text-right text-xs font-medium text-slate-600">
+                    {o.status === "disetujui"
+                      ? <>Belum lunas {fmtIDR(o.unpaid_amount)}{o.type === "pinjaman" && <><br />{o.unpaid_terms} termin lagi</>}</>
+                      : "Menunggu persetujuan"}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </DetailSection>
+      )}
+
+      {payments.length > 0 && (
+        <DetailSection title="Jadwal pembayaran">
+          <dl className={`${dl} mb-3`}>
+            <DetailItem label="Sudah dibayar" tone="text-emerald-700">{`${fmtIDR(detail.total_paid)}${isLoan ? ` (${paidCount} dari ${payments.length} termin)` : ""}`}</DetailItem>
+            <DetailItem label="Belum dibayar">{fmtIDR(unpaidTotal)}</DetailItem>
+          </dl>
+          <div className="divide-y divide-slate-100 rounded-xl border border-slate-100">
+            {payments.map((p) => {
+              const paid = p.status === "terbayar";
+              const late = !paid && p.due_date && p.due_date < today;
+              const paidInfo = [p.paid_at && fmtDateTime(p.paid_at), p.recorded_by_name && `oleh ${p.recorded_by_name}`].filter(Boolean).join(" ");
+              return (
+                <div key={p.id} className="flex items-start justify-between gap-3 px-3 py-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-800">{isLoan ? `Termin ${p.installment_no || "—"}` : "Pembayaran"}</p>
+                    <p className={`text-xs ${late ? "font-semibold text-rose-600" : "text-slate-500"}`}>Jatuh tempo {fmtDateShort(p.due_date || p.payment_date)}{late ? ", sudah lewat" : ""}</p>
+                    {p.payment_method && <p className="text-xs text-slate-500">{payMethodLabel(p.payment_method)}</p>}
+                    {paid && paidInfo && <p className="text-xs text-slate-500">Dicatat lunas {paidInfo}</p>}
+                    {p.notes && <p className="text-xs text-slate-500">{p.notes}</p>}
+                    {p.proof_url && (
+                      <button type="button" onClick={() => onPhoto({ url: p.proof_url, label: "Bukti pembayaran" })} className="mt-1 text-xs font-semibold text-blue-700">Lihat bukti</button>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1.5">
+                    <p className="whitespace-nowrap text-sm font-semibold text-slate-800">{fmtIDR(p.amount)}</p>
+                    {paid ? (
+                      <span className="text-xs font-semibold text-emerald-600">Lunas</span>
+                    ) : (
+                      <button type="button" disabled={submitting} onClick={() => onPay(p)} className="whitespace-nowrap rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">Tandai lunas</button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </DetailSection>
+      )}
+    </div>
   );
 }
 
@@ -482,7 +646,7 @@ export default function Kasbon() {
           current_installment_no: Number(opening.current_installment_no),
         }),
       });
-      showToast("success", "Saldo awal tersimpan");
+      showToast("success", `${opening.type === "pinjaman" ? "Pinjaman" : "Kasbon"} berhasil ditambahkan`);
       setOpeningOpen(false);
       load();
     } catch (err) {
@@ -692,7 +856,7 @@ export default function Kasbon() {
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
-            <button type="button" onClick={() => { setOpening(emptyOpening()); setEmpQuery(""); setOpeningOpen(true); }} className="inline-flex items-center rounded-xl bg-[#5f1340] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#4d0f34] transition">Saldo Awal</button>
+            <button type="button" onClick={() => { setOpening(emptyOpening()); setEmpQuery(""); setOpeningOpen(true); }} className="inline-flex items-center rounded-xl bg-[#5f1340] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#4d0f34] transition">Tambah Kasbon / Pinjaman</button>
             {!loading && <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-500">{sorted.length} data</span>}
             <ExportExcelButton onClick={() => handleExport("daftar")} loading={exporting} disabled={loading || sorted.length === 0} className="py-2" />
           </div>
@@ -917,7 +1081,7 @@ export default function Kasbon() {
                           <div className="flex flex-wrap items-center gap-2">
                             <KasbonTypeBadge type={item.type} />
                             <span className={cn("inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold", kasbonStatusBadge(item.status))}>{capitalizeStatus(item.status)}</span>
-                            {item.is_opening_balance && <span className="text-xs font-semibold text-slate-400">Saldo awal</span>}
+                            {item.is_opening_balance && <span className="text-xs font-semibold text-slate-400">Ditambah admin</span>}
                           </div>
                           <p className="mt-2 text-sm font-semibold text-slate-800">{fmtDateShort(item.submission_date)}</p>
                           {item.purpose && <p className="mt-1 text-xs text-slate-500">{item.purpose}</p>}
@@ -958,79 +1122,42 @@ export default function Kasbon() {
 
       {detail && createPortal(
         <div data-modal-root className="fixed inset-0 z-[100] flex items-center justify-center overflow-hidden overscroll-none bg-slate-900/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-2xl border" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-              <div>
+          <div className="flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
+              <div className="min-w-0">
                 <h3 className="text-base font-bold text-slate-800">{fmtEmployeeName(detail.employee_name)}</h3>
-                <p className="mt-0.5 text-xs capitalize text-slate-400">{detail.type} · {fmtDateShort(detail.submission_date)}</p>
-              </div>
-              <button type="button" onClick={() => setDetail(null)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100"><HiOutlineXMark className="h-5 w-5" /></button>
-            </div>
-            <div className="space-y-4 p-6 text-sm">
-              <div className="grid grid-cols-2 gap-3">
-                <div><p className="text-xs font-semibold text-slate-500">Diajukan</p><p className="mt-0.5 text-base font-bold text-[#5f1340]">{fmtIDR(detail.amount_requested)}</p></div>
-                <div><p className="text-xs font-semibold text-slate-500">Disetujui</p><p className="mt-0.5 text-base font-bold text-emerald-700">{detail.amount_approved != null ? fmtIDR(detail.amount_approved) : "—"}</p></div>
-              </div>
-              <div><p className="text-xs font-semibold text-slate-500">Keperluan</p><p className="mt-1 text-sm text-slate-700">{detail.purpose}</p></div>
-              {detail.approved_note && <div><p className="text-xs font-semibold text-slate-500">Alasan persetujuan</p><p className="mt-1 text-sm text-slate-700">{detail.approved_note}</p></div>}
-              {detail.rejection_note && <div><p className="text-xs font-semibold text-slate-500">Alasan penolakan</p><p className="mt-1 text-sm text-rose-700">{detail.rejection_note}</p></div>}
-              {detail.notes && <div><p className="text-xs font-semibold text-slate-500">Catatan</p><p className="mt-1 text-sm text-slate-600">{detail.notes}</p></div>}
-              {detail.proof_url && (
-                <div>
-                  <p className="mb-2 text-xs font-semibold text-slate-500">Bukti</p>
-                  <PhotoThumb url={detail.proof_url} label="Bukti pengajuan" onView={setPhotoView} />
+                <p className="mt-0.5 text-xs text-slate-500">{[detail.employee_code, detail.employee_role, detail.outlet_name].filter(Boolean).join(" · ")}</p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <KasbonTypeBadge type={detail.type} />
+                  <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${kasbonStatusBadge(detail.status)}`}>{capitalizeStatus(detail.status)}</span>
                 </div>
-              )}
-              {detail.payments?.length > 0 && (
-                <div className="border-t border-slate-100 pt-3">
-                  <p className="mb-2 text-xs font-semibold text-slate-500">Jadwal pembayaran</p>
-                  <div className="divide-y divide-slate-100 rounded-xl border border-slate-100">
-                    {detail.payments.map((p) => (
-                      <div key={p.id} className="flex items-center justify-between gap-3 px-3 py-3">
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-slate-800">{detail.type === "kasbon" ? "Pembayaran" : `Termin ${p.installment_no || "—"}`}</p>
-                          <p className="text-xs text-slate-400">{fmtDateShort(p.due_date || p.payment_date)}</p>
-                          {p.proof_url && (
-                            <button type="button" onClick={() => setPhotoView({ url: p.proof_url, label: "Bukti pembayaran" })} className="mt-1 text-xs font-semibold text-blue-700">Lihat bukti</button>
-                          )}
-                        </div>
-                        <div className="flex shrink-0 flex-col items-end gap-1.5">
-                          <p className="whitespace-nowrap text-sm font-semibold text-slate-800">{fmtIDR(p.amount)}</p>
-                          {p.status === "terbayar" ? (
-                            <span className="text-xs font-semibold text-emerald-600">Lunas</span>
-                          ) : (
-                            <button type="button" disabled={submitting} onClick={() => openPay(detail, p)} className="whitespace-nowrap rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">Tandai lunas</button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+              </div>
+              <button type="button" aria-label="Tutup" onClick={() => setDetail(null)} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100"><HiOutlineXMark className="h-5 w-5" /></button>
             </div>
+            <KasbonDetailBody detail={detail} submitting={submitting} onPay={(p) => openPay(detail, p)} onPhoto={setPhotoView} />
           </div>
         </div>, document.body)}
 
       {approveRow && createPortal(
         <div data-modal-root className="fixed inset-0 z-[100] flex items-center justify-center overflow-hidden overscroll-none bg-slate-900/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl border overflow-hidden" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+          <div className="flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4">
               <div>
                 <h3 className="text-base font-bold text-slate-800">Setujui {approveRow.type === "pinjaman" ? "Pinjaman" : "Kasbon"}</h3>
                 <p className="mt-0.5 text-xs text-slate-400">{fmtEmployeeName(approveRow.employee_name)} · {fmtIDR(approveRow.amount_requested)}{approveRow.type === "pinjaman" ? ` · ${approveRow.tenor_count || 1} termin` : ""}</p>
               </div>
               <button type="button" onClick={() => setApproveRow(null)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100"><HiOutlineXMark className="h-5 w-5" /></button>
             </div>
-            <div className="space-y-4 px-6 py-5">
+            <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto px-6 py-5 sm:grid-cols-2">
               {limitInfo && (
-                <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 text-center">
+                <div className="grid grid-cols-2 gap-2 rounded-xl sm:col-span-2 bg-slate-50 p-3 text-center">
                   <div><p className="text-[11px] font-semibold uppercase text-slate-400">Limit</p><p className="mt-1 text-sm font-bold text-slate-800">{fmtIDR(limitInfo.limit)}</p></div>
                   <div><p className="text-[11px] font-semibold uppercase text-slate-400">Saldo Sisa</p><p className="mt-1 text-sm font-bold text-emerald-700">{fmtIDR(limitInfo.sisa)}</p></div>
                   <p className="col-span-2 text-[11px] text-slate-400">Saldo sisa belum menghitung pengajuan ini.</p>
                 </div>
               )}
               {approveMonth && (
-                <div>
+                <div className="sm:col-span-2">
                   <p className="text-xs font-semibold text-slate-600">Mulai ditagih {monthLabel(approveMonth)}, sesuai tanggal pengajuan {fmtDateShort(approveRow.submission_date)}</p>
                   <BillingInfo month={approveMonth} terms={approveTerms} />
                 </div>
@@ -1056,19 +1183,19 @@ export default function Kasbon() {
                   )}
                 </div>
               )}
-              <div>
+              <div className={approveRow.type === "pinjaman" ? "sm:col-span-2" : ""}>
                 <label className={labelCls}>Cara bayar</label>
                 <select value={approveMethod} onChange={(e) => setApproveMethod(e.target.value)} className={fieldCls}>
                   <option value="potong_gaji">Potong gaji</option>
                   <option value="langsung">Bayar langsung</option>
                 </select>
               </div>
-              <div>
+              <div className="sm:col-span-2">
                 <label className={labelCls}>Alasan persetujuan <span className="font-normal text-slate-400">(opsional)</span></label>
                 <textarea value={approveNote} onChange={(e) => setApproveNote(e.target.value)} rows={2} placeholder="Alasan, kalau ada" className={`${fieldCls} resize-none`} />
               </div>
             </div>
-            <div className="flex justify-end gap-2 border-t border-slate-100 px-6 py-4">
+            <div className="flex shrink-0 justify-end gap-2 border-t border-slate-100 px-6 py-4">
               <button type="button" onClick={() => setApproveRow(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Batal</button>
               <button type="button" disabled={submitting || (approveRow.type === "pinjaman" && !approveTenorValid)} onClick={submitApprove} className="rounded-xl bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">Setujui</button>
             </div>
@@ -1077,14 +1204,14 @@ export default function Kasbon() {
 
       {openingOpen && createPortal(
         <div data-modal-root className="fixed inset-0 z-[100] flex items-center justify-center overflow-hidden overscroll-none bg-slate-900/50 p-4 backdrop-blur-sm">
-          <div className="flex w-full max-w-md max-h-[90vh] flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="flex w-full max-h-full max-w-xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4">
-              <h3 className="text-base font-bold text-slate-800">Saldo Awal</h3>
+              <h3 className="text-base font-bold text-slate-800">Tambah Kasbon / Pinjaman</h3>
               <button type="button" onClick={() => setOpeningOpen(false)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100"><HiOutlineXMark className="h-5 w-5" /></button>
             </div>
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
-              <p className="text-sm text-slate-500">Isi saldo terakhir yang masih berjalan. Termin sebelum bulan mulai ditagih dicatat sudah lunas.</p>
-              <div>
+            <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto px-6 py-5 sm:grid-cols-2">
+              <p className="text-sm text-slate-500 sm:col-span-2">Langsung tercatat disetujui, tanpa pengajuan dari karyawan.</p>
+              <div className="sm:col-span-2">
                 <label className={labelCls}>Karyawan</label>
                 <input
                   type="text"
@@ -1133,7 +1260,7 @@ export default function Kasbon() {
                 <label className={labelCls}>Tanggal</label>
                 <input type="date" value={opening.submission_date} onChange={(e) => setOpening((p) => ({ ...p, submission_date: e.target.value, billing_month: "" }))} className={fieldCls} />
               </div>
-              <div>
+              <div className="sm:col-span-2">
                 <label htmlFor="opening-billing-month" className={labelCls}>Mulai Ditagih Bulan</label>
                 <select id="opening-billing-month" value={billingMonth} disabled={!billingMonth} onChange={(e) => setOpening((p) => ({ ...p, billing_month: e.target.value }))} className={fieldCls}>
                   {!billingMonth && <option value="">Isi tanggal dulu</option>}
@@ -1144,14 +1271,21 @@ export default function Kasbon() {
                 <BillingInfo month={billingMonth} terms={openingTerms} />
               </div>
               <div>
-                <label className={labelCls}>{opening.type === "pinjaman" ? "Saldo Terakhir Pinjaman" : "Saldo Terakhir Kasbon"}</label>
+                <label className={labelCls}>{opening.type === "pinjaman" ? "Nominal Pinjaman" : "Nominal Kasbon"}</label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-slate-400">Rp</span>
                   <input type="text" inputMode="numeric" value={formatDigits(opening.amount)} onChange={(e) => setOpening((p) => ({ ...p, amount: e.target.value.replace(/\D/g, "") }))} className={`${fieldCls} pl-9`} placeholder="500.000" />
                 </div>
               </div>
+              <div>
+                <label className={labelCls}>Cara bayar</label>
+                <select value={opening.payment_method} onChange={(e) => setOpening((p) => ({ ...p, payment_method: e.target.value }))} className={fieldCls}>
+                  <option value="potong_gaji">Potong gaji</option>
+                  <option value="langsung">Bayar langsung</option>
+                </select>
+              </div>
               {opening.type === "pinjaman" && (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:col-span-2">
                   <div>
                     <label className={labelCls}>Jumlah termin</label>
                     <input type="number" min="1" max="36" value={opening.tenor_count} onChange={(e) => setOpening((p) => ({ ...p, tenor_count: e.target.value }))} className={fieldCls} />
@@ -1160,17 +1294,10 @@ export default function Kasbon() {
                     <label className={labelCls}>Mulai dari termin ke-</label>
                     <input type="number" min="1" value={opening.current_installment_no} onChange={(e) => setOpening((p) => ({ ...p, current_installment_no: e.target.value }))} className={fieldCls} />
                   </div>
-                  <p className="col-span-2 text-[11px] text-slate-400">Limit bulan ini hanya memotong cicilan per termin, bukan total saldo pinjaman.</p>
+                  <p className="col-span-2 text-[11px] text-slate-400">Pinjaman baru mulai dari termin 1. Kalau diisi lebih dari 1, termin sebelumnya dicatat sudah lunas. Limit bulanan hanya terpotong cicilan per termin.</p>
                 </div>
               )}
-              <div>
-                <label className={labelCls}>Cara bayar</label>
-                <select value={opening.payment_method} onChange={(e) => setOpening((p) => ({ ...p, payment_method: e.target.value }))} className={fieldCls}>
-                  <option value="potong_gaji">Potong gaji</option>
-                  <option value="langsung">Bayar langsung</option>
-                </select>
-              </div>
-              <div>
+              <div className="sm:col-span-2">
                 <label className={labelCls}>Catatan <span className="font-normal text-slate-400">(opsional)</span></label>
                 <textarea value={opening.purpose} onChange={(e) => setOpening((p) => ({ ...p, purpose: e.target.value }))} rows={2} placeholder="Tulis catatan sendiri" className={`${fieldCls} resize-none`} />
               </div>
