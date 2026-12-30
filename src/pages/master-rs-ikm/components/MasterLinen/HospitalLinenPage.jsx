@@ -141,6 +141,7 @@ export default function HospitalLinenPage({ hospitalId }) {
   const [totalStockOverride, setTotalStockOverride] = useState(null);
   // null = semua, "MILIK_RS", "SEWA"
   const [cardFilter, setCardFilter] = useState(null);
+  const [commercialFilter, setCommercialFilter] = useState("ALL"); // ALL | YA | TIDAK
 
   // Modal tabs: "form" or "quick"
   const [modalTab, setModalTab] = useState("form");
@@ -442,7 +443,8 @@ export default function HospitalLinenPage({ hospitalId }) {
   const filtered = items.filter((a) => {
     const s = (a.master_linen_name + " " + (a.hospital_linen_name || "")).toLowerCase().includes(search.toLowerCase());
     const c = cardFilter ? a.ownership_type === cardFilter : true;
-    return s && c;
+    const k = commercialFilter === "ALL" || Boolean(Number(a.is_commercial)) === (commercialFilter === "YA");
+    return s && c && k;
   });
 
   // Quick-add list: linen NOT yet registered in ANY selected hospital
@@ -526,10 +528,25 @@ export default function HospitalLinenPage({ hospitalId }) {
           onToast={showToast} onPending={handlePending} onApplied={() => { fetchItems(); fetchLinenList(); }} />
       ) : (<>
       {/* Search */}
-      <div className="mb-4">
-        <div className="relative max-w-sm">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative w-full sm:max-w-sm">
           <HiOutlineMagnifyingGlass className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
           <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari linen..." className={cn(inputCls, "pl-10")} />
+        </div>
+        {/* Filter linen komersil */}
+        <div className="flex rounded-xl border border-slate-200 bg-white p-1 sm:shrink-0">
+          {[
+            ["ALL", "Semua", items.length],
+            ["YA", "Komersil", items.filter((i) => Number(i.is_commercial)).length],
+            ["TIDAK", "Non Komersil", items.filter((i) => !Number(i.is_commercial)).length],
+          ].map(([key, label, count]) => (
+            <button key={key} type="button" onClick={() => setCommercialFilter(key)} aria-pressed={commercialFilter === key}
+              className={cn("flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                commercialFilter === key ? "bg-red-600 text-white shadow-sm" : "text-slate-500 hover:bg-slate-50 hover:text-slate-700")}>
+              {label}
+              <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none", commercialFilter === key ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500")}>{count}</span>
+            </button>
+          ))}
         </div>
       </div>
 
@@ -548,9 +565,9 @@ export default function HospitalLinenPage({ hospitalId }) {
         return (
           <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 mb-5">
             {/* Total Linen */}
-            <button type="button" onClick={() => setCardFilter(null)}
+            <button type="button" onClick={() => { setCardFilter(null); setCommercialFilter("ALL"); }}
               className={cn("relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-800 to-slate-700 px-4 py-3 shadow-md text-left transition-all cursor-pointer hover:scale-[1.01] active:scale-100",
-                cardFilter === null ? ringCls : "")}>
+                cardFilter === null && commercialFilter === "ALL" ? ringCls : "")}>
               <div className="absolute -right-4 -top-4 h-20 w-20 rounded-full bg-white/5" />
               <div className="absolute -right-1 -bottom-6 h-24 w-24 rounded-full bg-white/5" />
               <div className="flex items-center gap-2.5 mb-2">
@@ -560,7 +577,7 @@ export default function HospitalLinenPage({ hospitalId }) {
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Total Jenis Linen</p>
               </div>
               <p className="text-2xl font-extrabold text-white">{totalLinen}</p>
-              <p className="mt-0.5 text-[11px] text-slate-400">{cardFilter === null ? "semua ditampilkan" : "klik untuk reset filter"}</p>
+              <p className="mt-0.5 text-[11px] text-slate-400">{cardFilter === null && commercialFilter === "ALL" ? "semua ditampilkan" : "klik untuk reset filter"}</p>
             </button>
 
             {/* Milik RS */}
@@ -669,7 +686,7 @@ export default function HospitalLinenPage({ hospitalId }) {
         {filtered.length === 0 && !loading ? (
           <div className="flex flex-col items-center justify-center py-20 gap-2">
             <HiOutlineBuildingOffice2 className="h-10 w-10 text-slate-300" />
-            <p className="text-sm text-slate-400">Belum ada linen untuk RS ini</p>
+            <p className="text-sm text-slate-400">{items.length ? "Tidak ada linen yang cocok dengan filter" : "Belum ada linen untuk RS ini"}</p>
           </div>
         ) : (
           <div className="overflow-x-auto w-full">

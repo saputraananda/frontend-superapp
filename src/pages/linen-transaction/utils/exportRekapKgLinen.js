@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
 
-// kg_total dari backend = kg aktual (valet, atau admin jika lebih besar) + kg perjanjian RS
+// kg_total dari backend = kg aktual (valet, atau admin jika lebih besar), minimal sebesar kg minimum RS
 function pickKg(row) {
   const n = Number(row.kg_total);
   return row.kg_total != null && Number.isFinite(n) ? n : 0;
@@ -60,8 +60,9 @@ function toPrice(v) {
 /**
  * Build a daily KG matrix sheet (same layout for all 3 sheets).
  * rows: [{ no, label, dayValues, unitPrice }]
- * kgAgreement: kg perjanjian per serah terima (null = tidak ada)
- * agreementDays: kg perjanjian per hari (sudah termasuk di rows, hanya informasi)
+ * kgAgreement: kg minimum per serah terima (null = tidak ada)
+ * agreementDays: tambahan kg per hari karena di bawah minimum (sudah termasuk di rows, hanya informasi)
+ * agreementCount: jumlah serah terima yang di bawah minimum
  */
 function buildMatrixSheet(workbook, {
   sheetName,
@@ -72,6 +73,7 @@ function buildMatrixSheet(workbook, {
   rows,
   kgAgreement,
   agreementDays,
+  agreementCount,
 }) {
   const dayStartCol = 3; // C
   const dayEndCol = dayStartCol + daysInMonth - 1;
@@ -252,15 +254,12 @@ function buildMatrixSheet(workbook, {
   applyCellBorderCenter(ws.getCell(avgRowNum, hargaCol));
   applyCellBorderCenter(ws.getCell(avgRowNum, jumlahCol));
 
-  // Kg perjanjian (informasi; sudah termasuk di total di atas)
+  // Tambahan kg minimum (informasi; sudah termasuk di total di atas)
   if (kgAgreement != null) {
     const agrRowNum = ws.addRow([]).number;
-    const txCount = kgAgreement > 0
-      ? Math.round(agreementDays.reduce((a, b) => a + (b || 0), 0) / kgAgreement)
-      : 0;
     ws.mergeCells(agrRowNum, 1, agrRowNum, 2);
     ws.getCell(agrRowNum, 1).value =
-      `Kg perjanjian ${kgAgreement.toLocaleString("id-ID", { maximumFractionDigits: 2 })} kg x ${txCount} serah terima (sudah termasuk di total)`;
+      `Tambahan kg karena minimum ${kgAgreement.toLocaleString("id-ID", { maximumFractionDigits: 2 })} kg, ${agreementCount} serah terima (sudah termasuk di total)`;
     applyCellBorderCenter(ws.getCell(agrRowNum, 1), {
       font: { size: 8, color: { argb: TEXT } },
       horizontal: "left",
@@ -342,6 +341,8 @@ export async function exportRekapKgLinen(payload, startDate, endDate) {
     agreementExpress: 0,
   }));
 
+  let countRegular = 0;
+  let countExpress = 0;
   details.forEach((row) => {
     const raw = row.tx_date || row.pickup_date;
     if (!raw) return;
@@ -351,13 +352,16 @@ export async function exportRekapKgLinen(payload, startDate, endDate) {
     const day = d.getDate();
     const kg = pickKg(row);
     if (!kg) return;
-    const agreement = kgAgreement ?? 0;
+    // Selisih ke kg minimum; 0 kalau kg aktual sudah mencapai minimum
+    const agreement = Math.max(0, kg - Math.max(Number(row.total_kg_valet) || 0, Number(row.total_kg_admin) || 0));
     if (Number(row.is_express) === 1) {
       byDay[day].express += kg;
       byDay[day].agreementExpress += agreement;
+      if (agreement > 0) countExpress += 1;
     } else {
       byDay[day].regular += kg;
       byDay[day].agreementRegular += agreement;
+      if (agreement > 0) countRegular += 1;
     }
   });
 
@@ -399,6 +403,7 @@ export async function exportRekapKgLinen(payload, startDate, endDate) {
       { no: 2, label: "Linen Express", dayValues: expressDays, unitPrice: expressPrice },
     ],
     agreementDays: agreementAllDays,
+    agreementCount: countRegular + countExpress,
   });
 
   // Sheet 2 — Non Express saja
@@ -410,6 +415,7 @@ export async function exportRekapKgLinen(payload, startDate, endDate) {
       { no: 1, label: "Linen Non Express", dayValues: regularDays, unitPrice: regularPrice },
     ],
     agreementDays: agreementRegularDays,
+    agreementCount: countRegular,
   });
 
   // Sheet 3 — Express saja
@@ -421,6 +427,7 @@ export async function exportRekapKgLinen(payload, startDate, endDate) {
       { no: 1, label: "Linen Express", dayValues: expressDays, unitPrice: expressPrice },
     ],
     agreementDays: agreementExpressDays,
+    agreementCount: countExpress,
   });
 
   const buffer = await workbook.xlsx.writeBuffer();

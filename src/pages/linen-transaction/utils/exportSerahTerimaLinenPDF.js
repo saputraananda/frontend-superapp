@@ -39,7 +39,7 @@ export default function exportSerahTerimaLinenPDF(transactionData) {
     return [
       infoLine("Total Kg:", hasKg ? fmt(tx.total_kg_valet) : "—"),
       infoLine("Express:", hasExpress ? "Ya" : "Tidak"),
-      hasAgreement ? infoLine("Kg Perjanjian:", fmt(tx.kg_agreement)) : "",
+      hasAgreement ? infoLine("Kg Minimum:", fmt(tx.kg_agreement)) : "",
       hasAgreement ? infoLine("Total Kg Ditagihkan:", tx.kg_total != null ? fmt(tx.kg_total) : "—") : "",
     ].join("");
   })();

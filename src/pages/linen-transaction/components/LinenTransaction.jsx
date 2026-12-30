@@ -959,13 +959,13 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
   const selectedKgAgreementRaw = hospitals.find(h => Number(h.id) === Number(hospitalId))?.kg_agreement;
   const selectedKgAgreement =
     selectedKgAgreementRaw != null && selectedKgAgreementRaw !== "" ? Number(selectedKgAgreementRaw) : null;
-  // Kg ditagihkan = kg aktual + kg perjanjian; kg aktual = kg valet, kecuali kg admin lebih besar.
+  // Kg ditagihkan = kg aktual, minimal sebesar kg minimum RS; kg aktual = kg valet, kecuali kg admin lebih besar.
   // Kosong selama kg aktual belum diisi.
   const actualKgs = [totalKgValet, totalKgAdmin]
     .filter((v) => v !== "")
     .map(Number)
     .filter(Number.isFinite);
-  const kgTotal = actualKgs.length ? Math.max(...actualKgs) + (selectedKgAgreement ?? 0) : null;
+  const kgTotal = actualKgs.length ? Math.max(...actualKgs, selectedKgAgreement ?? 0) : null;
   const fmtKgLabel = (n) => `${n.toLocaleString("id-ID", { maximumFractionDigits: 2 })} Kg`;
   const showExpressField = selectedHospitalAllowExpress || isExpress;
 
@@ -1402,7 +1402,7 @@ function FormModal({ open, mode, transactionId, hospitals, onClose, onSubmitSucc
                     {selectedHospitalBillingByKg && (
                       <div className="grid grid-cols-2 gap-3 rounded-xl border border-amber-200 bg-white px-3 py-2.5">
                         <div>
-                          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Kg Perjanjian</p>
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Kg Minimum</p>
                           <p className="text-sm font-semibold text-slate-700">
                             {selectedKgAgreement != null ? fmtKgLabel(selectedKgAgreement) : "Tidak ada"}
                           </p>
