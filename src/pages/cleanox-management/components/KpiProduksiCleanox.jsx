@@ -984,8 +984,10 @@ export default function KpiProduksiPage() {
             (p) => Number(p.yr) === Number(selectedYear) && Number(p.mo) === Number(selectedMonth)
         );
         if (!selectedYear || !selectedMonth || !stillValid) {
-            setSelectedYear(periods[0].yr);
-            setSelectedMonth(periods[0].mo);
+            // Bulan lama belum tentu ada di tahun yang dipilih: tetap di tahun itu, ambil bulan terbarunya.
+            const fallback = periods.find((p) => Number(p.yr) === Number(selectedYear)) || periods[0];
+            setSelectedYear(fallback.yr);
+            setSelectedMonth(fallback.mo);
         }
     }, [periods, selectedYear, selectedMonth]);
 
