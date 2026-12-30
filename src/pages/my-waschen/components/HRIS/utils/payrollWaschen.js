@@ -222,7 +222,7 @@ function loanRows(details, withName) {
       cell(k.direct || 0, moneyStyle(alt, C.infoText)),
       cell(k.deduction_installments.length ? k.deduction_installments.map((n) => `#${n}`).join(", ") : k.legacy ? "Tanpa jadwal" : "-", cc),
       cell(capitalize(k.status), statusStyle(k.status, alt)),
-      cell([k.purpose, k.is_opening_balance ? "Saldo awal" : "", k.legacy ? "Belum ada jadwal termin" : "", k.approved_by_name && `Disetujui ${k.approved_by_name}`]
+      cell([k.purpose, k.is_opening_balance ? "Ditambah admin" : "", k.legacy ? "Belum ada jadwal termin" : "", k.approved_by_name && `Disetujui ${k.approved_by_name}`]
         .filter(Boolean).join(" · ") || "-", cellStyle(alt)),
     ]);
   }));

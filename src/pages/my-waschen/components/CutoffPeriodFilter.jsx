@@ -64,7 +64,11 @@ export default function CutoffPeriodFilter({
     monthOptions,
   } = cutoff;
 
-  const years = (Array.isArray(yearsProp) && yearsProp.length) ? yearsProp : cutoffYears;
+  // Tahun terpilih selalu ikut: cutoff bisa sudah masuk tahun baru (26 Des) sebelum ada datanya,
+  // dan select tanpa opsi yang cocok akan tampak memilih opsi lain.
+  const years = (Array.isArray(yearsProp) && yearsProp.length)
+    ? [...new Set([...yearsProp.map(Number), Number(selectedYear)])].filter((y) => y > 0).sort((a, b) => b - a)
+    : cutoffYears;
 
   const pickYear = (value) => {
     if (allowAll && value === "all") {

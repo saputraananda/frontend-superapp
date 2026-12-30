@@ -606,11 +606,26 @@ function DistributionHistory({ item, onViewPhoto }) {
                 <span className="text-[11px] text-slate-500">{DIST_PURPOSE_LABEL[r.purpose] || ""}</span>
               </div>
               <dl className="mt-2 grid grid-cols-[84px_1fr] gap-x-2 gap-y-1 text-[11px]">
-                <dt className="font-semibold text-slate-400">Pengirim</dt>
-                <dd className="text-slate-700">
-                  {r.sent_by_name ? <b>{fmtEmployeeName(r.sent_by_name)}</b> : legacy ? "Data lama" : "Tidak tercatat"}
-                  <span className="text-slate-400"> · {shortOutletName(r.from_outlet_name)} · {fmtDate(r.sent_at)}</span>
-                </dd>
+                {r.purpose === "kembali" && !r.carried_by_name && !legacy ? (
+                  <>
+                    <dt className="font-semibold text-slate-400">Diambil</dt>
+                    <dd className="text-slate-700">
+                      {r.sent_by_name ? <b>{fmtEmployeeName(r.sent_by_name)}</b> : "Tidak tercatat"}
+                      <span className="text-slate-400"> · {fmtDate(r.sent_at)}</span>
+                      <span className="block font-semibold text-amber-700">
+                        Langsung oleh outlet nota, belum diserahkan {shortOutletName(r.from_outlet_name)}
+                      </span>
+                    </dd>
+                  </>
+                ) : (
+                  <>
+                    <dt className="font-semibold text-slate-400">Pengirim</dt>
+                    <dd className="text-slate-700">
+                      {r.sent_by_name ? <b>{fmtEmployeeName(r.sent_by_name)}</b> : legacy ? "Data lama" : "Tidak tercatat"}
+                      <span className="text-slate-400"> · {shortOutletName(r.from_outlet_name)} · {fmtDate(r.sent_at)}</span>
+                    </dd>
+                  </>
+                )}
                 {r.carried_by_name && (
                   <>
                     <dt className="font-semibold text-slate-400">Diserahkan</dt>

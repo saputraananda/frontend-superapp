@@ -45,7 +45,7 @@ export function exportKasbonWaschenExcel({ rows = [], startDate, endDate, period
     return [
       cell(i + 1, numStyle(alt)),
       cell(fmtDate(r.submission_date), cc),
-      cell(r.name + (num(r.is_opening_balance) ? " (saldo awal)" : ""), cellStyle(alt)),
+      cell(r.name + (num(r.is_opening_balance) ? " (ditambah admin)" : ""), cellStyle(alt)),
       cell(capitalize(r.type), TYPE_STYLE[r.type] || cc),
       cell(num(r.amount_requested), moneyStyle(alt)),
       approved ? cell(num(r.amount_approved), moneyStyle(alt, C.okText, true)) : cell("-", cc),

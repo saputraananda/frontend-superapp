@@ -47,8 +47,16 @@ export function exportOvertimeWaschenExcel({ rows = [], startDate, endDate, peri
       || a.name.localeCompare(b.name, "id")
       || String(a.start_time).localeCompare(String(b.start_time)));
 
+  // ACC 2 tahap: leader → Disetujui Leader, Alsa → Disetujui Alsa
+  const otStatusText = (r) => {
+    if (r.status === "disetujui_leader") return "Disetujui Leader";
+    if (r.status === "disetujui") return "Disetujui Alsa";
+    if (r.status === "ditolak") return r.reviewed_by_name ? "Ditolak Alsa" : r.leader_name ? "Ditolak Leader" : "Ditolak";
+    return capitalize(r.status);
+  };
+
   // ── Sheet 1: Daftar Lembur ──
-  const H1 = ["No", "Kode", "Nama Karyawan", "Tanggal", "Hari", "Mulai", "Selesai", "Durasi", "Alasan", "Bagian / Tim", "Item", "PCS", "KG", "Catatan Kerja", "Status", "Direview Oleh", "Waktu Review", "Catatan Review"];
+  const H1 = ["No", "Kode", "Nama Karyawan", "Tanggal", "Hari", "Mulai", "Selesai", "Durasi", "Alasan", "Bagian / Tim", "Item", "PCS", "KG", "Catatan Kerja", "Status", "ACC Leader", "Waktu Leader", "Catatan Leader", "Review Alsa", "Waktu Alsa", "Catatan Alsa"];
   const rows1 = list.map((r, i) => {
     const alt = i % 2 === 1;
     const cc = cellStyle(alt, "center");
@@ -67,10 +75,13 @@ export function exportOvertimeWaschenExcel({ rows = [], startDate, endDate, peri
       cell((r.teams || []).reduce((s, t) => s + t.pcs, 0), cc),
       cell(Math.round((r.teams || []).reduce((s, t) => s + t.kg, 0) * 100) / 100, cc),
       cell(r.work_note || "", cellStyle(alt)),
-      cell(capitalize(r.status), statusStyle(r.status, alt)),
+      cell(otStatusText(r), statusStyle(r.status, alt)),
+      cell(r.leader_name || "-", cellStyle(alt)),
+      cell(r.leader_reviewed_at ? fmtDateTime(r.leader_reviewed_at) : "-", cc),
+      cell(r.leader_note || (r.status === "ditolak" && !r.reviewed_by_name ? r.rejection_note || "" : ""), cellStyle(alt)),
       cell(r.reviewed_by_name || "-", cellStyle(alt)),
       cell(r.reviewed_at ? fmtDateTime(r.reviewed_at) : "-", cc),
-      cell(r.approval_note || r.rejection_note || "", cellStyle(alt)),
+      cell(r.approval_note || (r.status === "ditolak" && r.reviewed_by_name ? r.rejection_note || "" : ""), cellStyle(alt)),
     ];
   });
   const ws1 = buildSheet({
@@ -78,7 +89,7 @@ export function exportOvertimeWaschenExcel({ rows = [], startDate, endDate, peri
     lines,
     headers: H1,
     rows: rows1.length ? rows1 : [emptyRow(H1.length)],
-    widths: [5, 11, 26, 13, 9, 8, 9, 9, 36, 48, 7, 7, 8, 36, 13, 20, 18, 30],
+    widths: [5, 11, 26, 13, 9, 8, 9, 9, 36, 48, 7, 7, 8, 36, 17, 20, 18, 26, 20, 18, 26],
   });
 
   // ── Sheet 2: Rekap per Karyawan ──
@@ -95,7 +106,7 @@ export function exportOvertimeWaschenExcel({ rows = [], startDate, endDate, peri
       (r.teams || []).forEach((t) => e.teams.add(teamName(t.stage)));
       if (r.overtime_date) e.days.add(String(r.overtime_date).slice(0, 10));
     }
-    if (r.status === "pengajuan" || r.status === "berlangsung") e.pengajuan += 1;
+    if (r.status === "pengajuan" || r.status === "disetujui_leader" || r.status === "berlangsung") e.pengajuan += 1;
     if (r.status === "ditolak") e.ditolak += 1;
   });
   const emps = [...map.values()].sort((a, b) => b.approvedMin - a.approvedMin || a.name.localeCompare(b.name, "id"));
@@ -122,7 +133,7 @@ export function exportOvertimeWaschenExcel({ rows = [], startDate, endDate, peri
   const sum = (k) => emps.reduce((s, e) => s + e[k], 0);
   const ws2 = buildSheet({
     title: "Rekap Lembur per Karyawan",
-    lines: [...lines.slice(0, 2), "Jam lembur disetujui = total durasi sesi berstatus Disetujui", lines[2]],
+    lines: [...lines.slice(0, 2), "Jam lembur disetujui = total durasi sesi berstatus Disetujui Alsa (Disetujui Leader masih dihitung Menunggu)", lines[2]],
     headers: H2,
     rows: rows2.length ? rows2 : [emptyRow(H2.length)],
     total: emps.length ? [

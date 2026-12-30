@@ -9,7 +9,7 @@ import BomSwitch from "../../my-waschen/components/Inventory/BomSwitch";
 import { WhModal, FieldLabel, BtnPrimary, BtnSecondary } from "../components/WhModal";
 import { WhTable, TableMessage, CardMessage, CardField, Toolbar, SearchBox, Segmented } from "../components/WhTable";
 import useWaschenOutlets from "../hooks/useWaschenOutlets";
-import { cn, fmtQty, parseQty, cleanQtyInput, inputCls, TD } from "../utils/whFormat";
+import { cn, parseQty, cleanQtyInput, inputCls, TD } from "../utils/whFormat";
 
 const TEAMS = [
   ["Frontliner", "Frontliner"],
@@ -26,7 +26,6 @@ const HEAD = [
   { label: "Item" },
   { label: "Satuan" },
   { label: "Tim" },
-  { label: "Outlet" },
   { label: "Status" },
   { label: "Aksi" },
 ];
@@ -248,7 +247,6 @@ export default function WaschenMaster() {
     api("/waschen/units?isActive=1").then((r) => setUnits(r.data || [])).catch(() => {});
   }, []);
 
-  const activeOutletIds = useMemo(() => new Set(outlets.map((o) => String(o.id))), [outlets]);
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((i) =>
@@ -257,22 +255,12 @@ export default function WaschenMaster() {
       && (!q || `${i.name} ${i.code || ""}`.toLowerCase().includes(q)));
   }, [items, search, status, team]);
 
-  const outletInfo = (i) => {
-    const on = i.outlets.filter((o) => o.active && activeOutletIds.has(String(o.outlet_id)));
-    const mins = [...new Set(on.map((o) => o.min_stock))];
-    return {
-      count: on.length,
-      min: !on.length ? null : mins.length === 1 ? `min ${fmtQty(mins[0])}` : `min ${fmtQty(Math.min(...mins))}–${fmtQty(Math.max(...mins))}`,
-    };
-  };
-
+  const openOutlet = (i) => setModal({ type: "outlet", item: i });
   const done = (m) => { setModal(null); showToast(m); load(); };
   const fail = (m) => showToast(m, "error");
-  const total = outlets.length;
 
   const actions = (i) => (
-    <div className="flex items-center justify-center gap-1">
-      <IconBtn title="Outlet & min stock" tone="brand" onClick={() => setModal({ type: "outlet", item: i })}><HiOutlineBuildingStorefront className="h-4 w-4" /></IconBtn>
+    <div className="flex items-center justify-center gap-1" onClick={(e) => e.stopPropagation()}>
       <IconBtn title="Edit item" onClick={() => setModal({ type: "item", item: i })}><HiOutlinePencilSquare className="h-4 w-4" /></IconBtn>
       {i.is_active === 1 && <IconBtn title="Hapus" tone="rose" onClick={() => setModal({ type: "delete", item: i })}><HiOutlineTrash className="h-4 w-4" /></IconBtn>}
     </div>
@@ -282,28 +270,17 @@ export default function WaschenMaster() {
       {i.is_active === 1 ? "Aktif" : "Nonaktif"}
     </span>
   );
-  const outletCell = (i) => {
-    const o = outletInfo(i);
-    return (
-      <span className="block leading-tight">
-        <span className={cn("font-semibold tabular-nums", o.count ? "text-slate-800" : "text-slate-300")}>{o.count}/{total}</span>
-        {o.min && <span className="mt-0.5 block text-[11px] text-slate-400">{o.min}</span>}
-      </span>
-    );
-  };
-
   const cards = loading ? <CardMessage loading /> : rows.length === 0 ? <CardMessage text="Tidak ada item" /> : rows.map((i) => (
-    <div key={i.id} className="space-y-3 px-4 py-4">
+    <div key={i.id} onClick={() => openOutlet(i)} className="cursor-pointer space-y-3 px-4 py-4 transition active:bg-slate-50">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-semibold text-slate-800">{i.name}</p>
         </div>
         {statusChip(i)}
       </div>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         <CardField label="Satuan">{i.unit || "—"}</CardField>
         <CardField label="Tim">{teamLabel(i.owner_role) || "—"}</CardField>
-        <CardField label="Outlet">{outletCell(i)}</CardField>
       </div>
       {actions(i)}
     </div>
@@ -349,14 +326,13 @@ export default function WaschenMaster() {
           ) : rows.length === 0 ? (
             <TableMessage colSpan={HEAD.length} text="Tidak ada item" />
           ) : rows.map((i, idx) => (
-            <tr key={i.id} className="transition hover:bg-slate-50/70">
+            <tr key={i.id} onClick={() => openOutlet(i)} title="Klik untuk atur outlet & min stock" className="cursor-pointer transition hover:bg-slate-50/70">
               <td className={cn(TD, "tabular-nums text-slate-400")}>{idx + 1}</td>
               <td className={TD}>
                 <p className="font-semibold text-slate-800">{i.name}</p>
               </td>
               <td className={cn(TD, "text-slate-600")}>{i.unit || "—"}</td>
               <td className={cn(TD, "text-xs text-slate-500")}>{teamLabel(i.owner_role) || "—"}</td>
-              <td className={TD}>{outletCell(i)}</td>
               <td className={TD}>{statusChip(i)}</td>
               <td className={TD}>{actions(i)}</td>
             </tr>

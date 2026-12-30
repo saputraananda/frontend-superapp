@@ -554,7 +554,7 @@ function LoanCard({ k }) {
               `Diajukan ${fmtDateShort(k.submission_date)}`,
               k.payment_method && PAY_METHOD[k.payment_method],
               k.purpose,
-              k.is_opening_balance && "Saldo awal",
+              k.is_opening_balance && "Ditambah admin",
               k.approved_by_name && `Disetujui ${k.approved_by_name}`,
             ].filter(Boolean).join(" · ")}
           </p>

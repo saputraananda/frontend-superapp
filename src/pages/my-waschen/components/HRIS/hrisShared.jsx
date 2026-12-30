@@ -285,7 +285,7 @@ export function LeaveMobileCard({ row, onApprove, onReject, onViewPhoto, submitt
   );
 }
 
-export function KasbonMobileCard({ row, onDetail, onApprove, onReject, onDelete, onViewPhoto, submitting, cicilanPct }) {
+export function KasbonMobileCard({ row, onDetail, onEdit, onApprove, onReject, onDelete, onViewPhoto, submitting, cicilanPct }) {
   const pct = cicilanPct?.(row);
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-sm space-y-3">
@@ -322,6 +322,9 @@ export function KasbonMobileCard({ row, onDetail, onApprove, onReject, onDelete,
             <button type="button" disabled={submitting} onClick={() => onApprove(row.id)} className="inline-flex items-center rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 disabled:opacity-50">Setujui</button>
             <button type="button" disabled={submitting} onClick={() => onReject(row)} className="inline-flex items-center rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-600 disabled:opacity-50">Tolak</button>
           </>
+        )}
+        {row.status === "disetujui" && onEdit && (
+          <button type="button" disabled={submitting} onClick={() => onEdit(row.id)} className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-50">Ubah</button>
         )}
         <button type="button" disabled={submitting} onClick={() => onDelete?.(row)} className="inline-flex items-center rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-600 disabled:opacity-50">Hapus</button>
       </div>
