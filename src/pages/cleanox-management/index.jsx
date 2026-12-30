@@ -20,6 +20,7 @@ import {
   HiOutlineDocumentText,
   HiOutlineChatBubbleLeftRight,
   HiOutlineMegaphone,
+  HiOutlineTrash,
 } from "react-icons/hi2";
 
 function cn(...classes) {
@@ -110,6 +111,13 @@ const MENU_GROUPS = [
         icon: HiOutlineChartBar,
         label: "Pendapatan",
         description: "Dashboard omzet POS vs target",
+        end: true,
+      },
+      {
+        to: "/cleanox-management-system/hapus-nota",
+        icon: HiOutlineTrash,
+        label: "Hapus Nota",
+        description: "Approval & riwayat penghapusan",
         end: true,
       },
       {

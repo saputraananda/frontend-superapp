@@ -127,6 +127,7 @@ import MasterCategory from "./pages/cleanox-management/components/MasterCategory
 import KpiProduksiCleanox from "./pages/cleanox-management/components/KpiProduksiCleanox";
 import TargetCleanox from "./pages/cleanox-management/components/TargetCleanox";
 import PendapatanCleanox from "./pages/cleanox-management/components/PendapatanCleanox";
+import NotaDeletionCleanox from "./pages/cleanox-management/components/NotaDeletionCleanox";
 import PiutangCleanox from "./pages/cleanox-management/components/PiutangCleanox";
 import CustomerAgingCleanox from "./pages/cleanox-management/components/CustomerAgingCleanox";
 import MasterAgingServices from "./pages/cleanox-management/components/MasterAgingServices";
@@ -714,6 +715,7 @@ export default function App() {
           <Route path="/cleanox-management-system/target" element={<TargetCleanox />} />
           <Route path="/cleanox-management-system/kpi" element={<KpiProduksiCleanox />} />
           <Route path="/cleanox-management-system/pendapatan" element={<PendapatanCleanox />} />
+          <Route path="/cleanox-management-system/hapus-nota" element={<NotaDeletionCleanox />} />
           <Route path="/cleanox-management-system/riwayat-transaksi" element={<Navigate to="/cleanox-management-system/pendapatan" replace />} />
           <Route path="/cleanox-management-system/piutang" element={<PiutangCleanox />} />
           <Route path="/cleanox-management-system/aging-reminder" element={<CustomerAgingCleanox />} />
