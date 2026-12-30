@@ -177,6 +177,14 @@ const MENU_SECTIONS = [
 					{ to: "/altius-bks-stock-opname", label: "Stock Opname", description: "Stock opname Altius Hospitals Harapan Indah" },
 				],
 			},
+			{
+				label: "RSUD Tebet",
+				icon: HiOutlineSquares2X2,
+				subItems: [
+					{ to: "/rsud-tebet-linen", hospitalId: 18, label: "Master Data Linen", description: "Master linen RSUD Tebet" },
+					{ to: "/rsud-tebet-stock-opname", label: "Stock Opname", description: "Stock opname RSUD Tebet" },
+				],
+			},
 		],
 	},
 	{
