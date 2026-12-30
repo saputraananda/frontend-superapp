@@ -16,6 +16,7 @@ import {
 import { api } from "../../../../lib/api";
 import { formatRupiah, formatRupiahInput, parseRupiahInput } from "../../utils/rupiah";
 import exportLinenRumahSakit from "../../utils/exportLinenRumahSakit";
+import LinenRequestTab from "./LinenRequestTab";
 
 function cn(...c) { return c.filter(Boolean).join(" "); }
 
@@ -122,6 +123,9 @@ export default function HospitalLinenPage({ hospitalId }) {
   const [hospitalRooms, setHospitalRooms] = useState([]);
   const [ikmRooms, setIkmRooms] = useState([]);
   const [search, setSearch] = useState("");
+  // "linen" = master data, "request" = request dari RS yang perlu disetujui
+  const [pageTab, setPageTab] = useState("linen");
+  const [pendingCount, setPendingCount] = useState(0);
   const [modalOpen, setModalOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -204,6 +208,15 @@ export default function HospitalLinenPage({ hospitalId }) {
   }, []);
 
   useEffect(() => { fetchItems(); }, [fetchItems]);
+  useEffect(() => {
+    api("/ikm/linen-requests/pending-counts")
+      .then((r) => setPendingCount(r.data?.[hospitalId] || 0))
+      .catch(() => { /* badge saja */ });
+  }, [hospitalId]);
+  const handlePending = useCallback((n) => {
+    setPendingCount(n);
+    window.dispatchEvent(new Event("linen-request-changed")); // badge sidebar
+  }, []);
   useEffect(() => { fetchLinenList(); }, [fetchLinenList]);
   useEffect(() => { fetchUnits(); }, [fetchUnits]);
 
@@ -496,6 +509,22 @@ export default function HospitalLinenPage({ hospitalId }) {
         </div>
       </div>
 
+      {/* Tab */}
+      <div className="mb-5 flex gap-6 border-b border-slate-200">
+        {[["linen", "Master Data Linen"], ["request", "Penambahan Linen"]].map(([k, l]) => (
+          <button key={k} type="button" onClick={() => setPageTab(k)}
+            className={cn("-mb-px flex items-center gap-2 border-b-2 pb-3 text-sm font-semibold transition",
+              pageTab === k ? "border-red-600 text-red-700" : "border-transparent text-slate-400 hover:text-slate-600")}>
+            {l}
+            {k === "request" && pendingCount > 0 && <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{pendingCount}</span>}
+          </button>
+        ))}
+      </div>
+
+      {pageTab === "request" ? (
+        <LinenRequestTab hospitalId={hospitalId} linenList={linenList} units={units}
+          onToast={showToast} onPending={handlePending} onApplied={() => { fetchItems(); fetchLinenList(); }} />
+      ) : (<>
       {/* Search */}
       <div className="mb-4">
         <div className="relative max-w-sm">
@@ -668,7 +697,7 @@ export default function HospitalLinenPage({ hospitalId }) {
                     </td>
                     <td className="px-2 py-3 text-slate-600 text-xs">{a.unit_name || a.unit}</td>
                     <td className="px-2 py-3 text-slate-600 text-xs">{a.grammage ? `${Number(a.grammage)}g` : <span className="text-slate-300">—</span>}</td>
-                    <td className="px-2 py-3 text-slate-800 font-semibold text-xs whitespace-nowrap">{a.washing_price_type === "KG" ? `${formatRupiah(a.washing_price)}/Kg` : a.washing_price_type === "M2" ? `${formatRupiah(a.washing_price)}/m²` : formatRupiah(a.washing_price)}</td>
+                    <td className="px-2 py-3 text-slate-800 font-semibold text-xs whitespace-nowrap">{!Number(a.washing_price) ? <span className="rounded-md bg-rose-50 px-1.5 py-0.5 font-semibold text-rose-600">Harga belum diisi</span> : a.washing_price_type === "KG" ? `${formatRupiah(a.washing_price)}/Kg` : a.washing_price_type === "M2" ? `${formatRupiah(a.washing_price)}/m²` : formatRupiah(a.washing_price)}</td>
                     <td className="px-2 py-3 text-slate-800 font-semibold text-xs whitespace-nowrap">{formatRupiah(a.rental_price)}</td>
                     <td className="px-2 py-3 text-slate-600 font-medium text-center">{a.stock_in_ikm ?? 0}</td>
                     <td className="px-2 py-3 text-slate-600 font-medium text-center">{a.stock_in_rs ?? 0}</td>
@@ -693,6 +722,8 @@ export default function HospitalLinenPage({ hospitalId }) {
           </div>
         )}
       </div>
+
+      </>)}
 
       {/* ── Modal ── */}
       {modalOpen && (
