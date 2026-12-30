@@ -1233,6 +1233,7 @@ function DetailModal({ open, onClose, rowId, onRefresh }) {
 		try {
 			const res = await api(`${API}/${rowId}`);
 			setData(res.data);
+			return res.data;
 		} catch {
 			setData(null);
 		} finally {
@@ -1245,7 +1246,10 @@ function DetailModal({ open, onClose, rowId, onRefresh }) {
 			setTab("tracking");
 			setPayForm({ payment_date: todayISO(), amount: "", payment_method: "potong_gaji", notes: "" });
 			setPayErr("");
-			fetchDetail();
+			// Hanya saat dibuka; memuat ulang setelah aksi tidak memindahkan tab.
+			fetchDetail().then((detail) => {
+				if (detail?.status === "disetujui") setTab("pembayaran");
+			});
 		}
 	}, [open, rowId, fetchDetail]);
 
@@ -2298,6 +2302,8 @@ export default function KasbonPinjamanCleanox() {
 																</div>
 																<p className="mt-0.5 text-xs text-slate-400">
 																	Sisa {fmtRupiah(row.remaining)}
+																	{row.installment_total > 0 &&
+																		` · ${row.installment_paid}/${row.installment_total} termin lunas`}
 																</p>
 															</div>
 														)
