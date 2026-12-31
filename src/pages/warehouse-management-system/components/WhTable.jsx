@@ -1,14 +1,25 @@
 import { HiOutlineMagnifyingGlass, HiOutlineInbox } from "react-icons/hi2";
 import { cn, TH } from "../utils/whFormat";
 
+// Tabel ↔ kartu ditentukan lebar AREA tabel, bukan lebar layar, supaya tidak terpotong saat sidebar terbuka.
+// Kelas ditulis utuh agar terbaca Tailwind.
+const SWITCH = {
+  md: { table: "hidden [@container(min-width:820px)]:block", cards: "[@container(min-width:820px)]:hidden" },
+  lg: { table: "hidden [@container(min-width:1000px)]:block", cards: "[@container(min-width:1000px)]:hidden" },
+};
+const CARD_GRID = "grid gap-3 bg-slate-50 p-3 [@container(min-width:600px)]:grid-cols-2 [@container(min-width:600px)]:p-4 [@container(min-width:820px)]:grid-cols-3";
+const CARD_SKIN = "[&>div]:rounded-2xl [&>div]:border [&>div]:border-slate-200 [&>div]:bg-white [&>div]:shadow-sm";
+
 /**
- * Tabel WMS: header rata tengah, tanpa lebar minimum (tidak scroll samping).
- * Layar < lg: tabel disembunyikan, tampil `cards` (daftar kartu) bila diberikan.
+ * Tabel WMS tanpa scroll samping. Area sempit → `cards` (array kartu, atau satu CardMessage).
+ * wide: tabel berkolom banyak, baru tampil di area ≥ 1000px (biasa ≥ 820px).
+ * plainCards: kartu sudah punya bingkai sendiri.
  */
-export function WhTable({ head, children, cards }) {
+export function WhTable({ head, children, cards, wide, plainCards }) {
+  const at = SWITCH[wide ? "lg" : "md"];
   return (
-    <>
-      <div className={cn(cards ? "hidden lg:block" : "overflow-x-auto")}>
+    <div className="[container-type:inline-size]">
+      <div className={at.table}>
         <table className="w-full text-[13px] text-slate-700">
           <thead className="border-b border-slate-200 bg-slate-50/80">
             <tr>
@@ -20,8 +31,8 @@ export function WhTable({ head, children, cards }) {
           <tbody className="divide-y divide-slate-100">{children}</tbody>
         </table>
       </div>
-      {cards && <div className="divide-y divide-slate-100 lg:hidden">{cards}</div>}
-    </>
+      <div className={cn(at.cards, Array.isArray(cards) && CARD_GRID, Array.isArray(cards) && !plainCards && CARD_SKIN)}>{cards}</div>
+    </div>
   );
 }
 

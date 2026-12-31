@@ -4,6 +4,7 @@ import { api, assetUrl, BASE_URL } from "../../../lib/api";
 import VendorOptions from "./VendorOptions";
 import { vendorKeyOf, splitVendorKey } from "../utils/vendorKey";
 import MultiSelectDropdown from "./MultiSelectDropdown";
+import PaidQtyField from "./PaidQtyField";
 import PayItemsEditor from "./PayItemsEditor";
 import { prItemsToRows, rowsToPrItemsPayload, gaItemsToRows, rowsToGaItemsPayload, gaItemsError, payPrefillFromGa } from "../utils/payItems";
 import GaItemsEditor from "./GaItemsEditor";
@@ -357,8 +358,8 @@ function AllocationSplit({ classIds, classOptions, targets, value, onChange, tot
             {showQty && qtySum !== r2(prQty) && (
                 <p className="border-t border-amber-100 bg-amber-50 px-2.5 py-1 text-[10px] font-medium text-amber-700">
                     {qtySum < r2(prQty)
-                        ? `Kurang ${fmtQty(r2(prQty) - qtySum)} dari jumlah pengajuan (${fmtQty(prQty)}).`
-                        : `Lebih ${fmtQty(qtySum - r2(prQty))} dari jumlah pengajuan (${fmtQty(prQty)}).`}
+                        ? `Kurang ${fmtQty(r2(prQty) - qtySum)} dari total (${fmtQty(prQty)}).`
+                        : `Lebih ${fmtQty(qtySum - r2(prQty))} dari total (${fmtQty(prQty)}).`}
                 </p>
             )}
             <div className="flex items-center justify-between border-t border-slate-100 bg-white px-2.5 py-1.5 text-[11px]">
@@ -534,6 +535,7 @@ export default function PengajuanDetailModal({
     const [payClassification, setPayClass] = useState([]); // array of id (string) — multi klasifikasi
     const [payClassSplits, setPayClassSplits] = useState({}); // { [id]: nominal terformat }
     const [payAlloc, setPayAlloc] = useState({}); // { "class:company:outlet": nominal terformat }
+    const [paidQty, setPaidQty] = useState(""); // qty yang benar-benar dibeli
     const [payQty, setPayQty] = useState({}); // { "company:outlet": qty } — qty per outlet
     const [payItems, setPayItems] = useState([]); // Item Pembelian (WMS) → Gudang Sentral
     const [payNote, setPayNote] = useState("");
@@ -811,8 +813,16 @@ export default function PengajuanDetailModal({
             nominal: Number(stripRupiah(payAlloc[allocKey(cid, t.company_id, t.outlet_id)] || "")) || 0,
         })));
     };
-    // Qty per outlet — hanya bila >1 outlet dan jumlah pengajuan > 1
-    const prQty = Number(data?.ga_qty) || Number(data?.qty) || 0;
+    // Qty per outlet — hanya bila >1 outlet dan qty dibeli > 1.
+    // Acuannya qty dibeli (diisi Finance); reimburse memakai qty pengajuan.
+    const approvedQty = Number(data?.ga_qty) || Number(data?.qty) || 0;
+    const prQty = isReimburse ? approvedQty : (Number(paidQty) || 0);
+    // Satu item inventori dengan qty yang masih sama → ikut berubah
+    const changePaidQty = (v) => {
+        setPayItems(rows => rows.length === 1 && !payItemsLocked && Number(rows[0].qty || 0) === Number(paidQty || 0)
+            ? [{ ...rows[0], qty: v }] : rows);
+        setPaidQty(v);
+    };
     const qtyActive = payTargets.length > 1 && prQty > 1;
     const buildQtyPayload = () => !qtyActive ? [] : payTargets.map(t => ({
         company_id: t.company_id,
@@ -828,7 +838,7 @@ export default function PengajuanDetailModal({
         }
         if (qtyActive && payClassification.length) {
             const qsum = r2(buildQtyPayload().reduce((s, r) => s + r.qty, 0));
-            if (qsum !== r2(prQty)) return `Total qty outlet harus sama dengan jumlah pengajuan (${fmtQty(prQty)})`;
+            if (qsum !== r2(prQty)) return `Total qty outlet harus sama dengan ${isReimburse ? "jumlah pengajuan" : "qty dibeli"} (${fmtQty(prQty)})`;
         }
         return "";
     };
@@ -848,6 +858,7 @@ export default function PengajuanDetailModal({
         const itemErr = payItemsError();
         if (itemErr) return showToast("error", itemErr);
         if (!payMethod) return showToast("error", "Metode pembayaran wajib dipilih");
+        if (!isReimburse && !(Number(paidQty) > 0)) return showToast("error", "Qty dibeli wajib diisi dan lebih dari 0");
         if (payMethod === "kredit" && (!payTerminValue || !payTerminUnit)) return showToast("error", "Termin wajib diisi untuk kredit");
         if (!payFiles.length) return showToast("error", "Bukti pembayaran wajib dilampirkan");
         const allocErr = allocationMismatch();
@@ -861,6 +872,7 @@ export default function PengajuanDetailModal({
             if (qtyActive) fd.append("allocation_qty", JSON.stringify(buildQtyPayload()));
             fd.append("items", JSON.stringify(rowsToPrItemsPayload(payItems)));
             fd.append("payment_method", payMethod);
+            if (!isReimburse) fd.append("paid_qty", paidQty);
             if (payMethod === "kredit") {
                 fd.append("termin_value", payTerminValue);
                 fd.append("termin_unit", payTerminUnit);
@@ -895,6 +907,7 @@ export default function PengajuanDetailModal({
         const nomBayar = stripRupiah(payNominalBayar);
         if (!nomBayar) return showToast("error", "Nominal bayar wajib diisi");
         if (!payMethod) return showToast("error", "Metode pembayaran wajib dipilih");
+        if (!isReimburse && !(Number(paidQty) > 0)) return showToast("error", "Qty dibeli wajib diisi dan lebih dari 0");
         if (!payClassification.length) return showToast("error", "Klasifikasi wajib dipilih");
         const allocErr = allocationMismatch();
         if (allocErr) return showToast("error", allocErr);
@@ -909,6 +922,7 @@ export default function PengajuanDetailModal({
                     nominal_bayar: nomBayar,
                     admin_fee: stripRupiah(payAdminFee) || null,
                     payment_method: payMethod,
+                    ...(isReimburse ? {} : { paid_qty: paidQty }),
                     classification_ids: payClassification.map(Number),
                     classification_splits: buildSplitPayload(),
                     allocations: payTargets.length > 1 ? buildAllocationPayload() : [],
@@ -1453,6 +1467,7 @@ export default function PengajuanDetailModal({
                                              {myIsFinance && !editPayOpen && (
                                                  <button onClick={() => {
                                                      setEditPayOpen(true);
+                                                     setPaidQty(String(Number(data.paid_qty) || approvedQty || ""));
                                                      setPayNB(formatRupiah(String(data.nominal_bayar || 0)));
                                                      setPayAdminFee(data.admin_fee ? formatRupiah(String(data.admin_fee)) : "");
                                                      setPayClass(
@@ -1521,6 +1536,10 @@ export default function PengajuanDetailModal({
                                                          {!isReimburse && <option value="kredit">Kredit</option>}
                                                      </select>
                                                  </div>
+                                                 {!isReimburse && (
+                                                     <PaidQtyField value={paidQty} onChange={changePaidQty} inputClassName="py-1.5 text-xs"
+                                                         requested={data.qty} approved={data.ga_qty} unit={data.satuan_name || ""} />
+                                                 )}
                                                  <div className="sm:col-span-2">
                                                      <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Klasifikasi <span className="text-rose-500">*</span></label>
                                                      <ClassificationPicker
@@ -1557,7 +1576,7 @@ export default function PengajuanDetailModal({
                                                          Batal
                                                      </button>
                                                      <button onClick={doUpdatePaymentInfo}
-                                                         className="rounded-lg bg-cyan-600 px-3 py-1 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-50 transition" disabled={acting || !payNominalBayar || !payMethod || !payClassification.length}>
+                                                         className="rounded-lg bg-cyan-600 px-3 py-1 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-50 transition" disabled={acting || !payNominalBayar || !payMethod || !payClassification.length || (!isReimburse && !(Number(paidQty) > 0))}>
                                                          {acting ? "Menyimpan..." : "Simpan"}
                                                      </button>
                                                  </div>
@@ -1574,6 +1593,19 @@ export default function PengajuanDetailModal({
                                                      <div>
                                                          <p className="text-[11px] text-slate-400 uppercase">Biaya Admin</p>
                                                          <p className="font-semibold text-slate-700">{formatRp(data.admin_fee)}</p>
+                                                     </div>
+                                                 )}
+                                                 {!isReimburse && (
+                                                     <div>
+                                                         <p className="text-[11px] text-slate-400 uppercase">Qty Dibeli</p>
+                                                         <p className="font-semibold text-slate-700">
+                                                             {data.paid_qty != null ? `${fmtQty(data.paid_qty)} ${data.satuan_name || ""}` : "—"}
+                                                         </p>
+                                                         {data.paid_qty != null && Number(data.paid_qty) !== approvedQty && (
+                                                             <p className="text-[10px] font-semibold text-amber-600">
+                                                                 {Number(data.ga_qty) ? "Disetujui" : "Diajukan"} {fmtQty(approvedQty)}
+                                                             </p>
+                                                         )}
                                                      </div>
                                                  )}
                                                  <div>
@@ -2064,6 +2096,10 @@ export default function PengajuanDetailModal({
                                                 <p className="text-[10px] text-amber-600 mt-0.5">Reimburse hanya cash</p>
                                             )}
                                         </div>
+                                        {!isReimburse && (
+                                            <PaidQtyField value={paidQty} onChange={changePaidQty}
+                                                requested={data.qty} approved={data.ga_qty} unit={data.satuan_name || ""} />
+                                        )}
                                         <div className="sm:col-span-2">
                                             <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Klasifikasi <span className="text-rose-500">*</span></label>
                                             <ClassificationPicker
@@ -2212,7 +2248,7 @@ export default function PengajuanDetailModal({
                                             className="rounded-lg border border-slate-200 px-4 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition">
                                             Batal
                                         </button>
-                                        <button onClick={doPayment} disabled={acting || !payClassification.length || !payMethod || !payFiles.length || (payMethod === "kredit" && (!payTerminValue || !payTerminUnit))}
+                                        <button onClick={doPayment} disabled={acting || !payClassification.length || !payMethod || !payFiles.length || (!isReimburse && !(Number(paidQty) > 0)) || (payMethod === "kredit" && (!payTerminValue || !payTerminUnit))}
                                             className="rounded-lg bg-cyan-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-50 transition">
                                             {acting ? "Memproses..." : isReimburse ? "Bayar & Selesaikan" : "Konfirmasi Pembayaran"}
                                         </button>
@@ -2443,6 +2479,7 @@ export default function PengajuanDetailModal({
                             {canPayment && (
                                 <button onClick={() => {
                                     setPayOpen(true);
+                                    setPaidQty(String(approvedQty || ""));
                                     setPayNB("");
                                     setPayAdminFee("");
                                     setPayAlloc({});

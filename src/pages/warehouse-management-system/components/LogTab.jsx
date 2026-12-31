@@ -16,10 +16,10 @@ const HEAD = [
 const signOf = (r) => r.movement === "IN" ? "+" : r.movement === "OUT" ? "−" : r.movement === "SO"
   ? (Number(r.qty_after) >= Number(r.qty_before) ? "+" : "−") : "";
 
-function MovementBadge({ m }) {
+function MovementBadge({ m, refType }) {
   return (
     <span className={cn("inline-block shrink-0 whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-semibold", MOVEMENT_TONE[m])}>
-      {MOVEMENT_LABEL[m] || m}
+      {refType === "edit_stok" ? "Edit Stok" : MOVEMENT_LABEL[m] || m}
     </span>
   );
 }
@@ -66,7 +66,7 @@ export default function LogTab({ onToast, reloadKey, liveKey }) {
           <p className="font-semibold text-slate-800">{r.item_name}</p>
           <p className="text-[11px] text-slate-400">{fmtDateTime(r.created_at)} · {fmtName(r.employee_name)}</p>
         </div>
-        <MovementBadge m={r.movement} />
+        <MovementBadge m={r.movement} refType={r.reference_type} />
       </div>
       <p className="text-[13px] tabular-nums text-slate-600">
         <b className="text-slate-800">{signOf(r)}{fmtQty(r.qty)} {r.unit}</b>
@@ -99,7 +99,7 @@ export default function LogTab({ onToast, reloadKey, liveKey }) {
           <tr key={r.id} className="transition hover:bg-slate-50/70">
             <td className={cn(TD, "whitespace-nowrap text-xs text-slate-500")}>{fmtDateTime(r.created_at)}</td>
             <td className={cn(TD, "font-semibold text-slate-800")}>{r.item_name}</td>
-            <td className={TD}><MovementBadge m={r.movement} /></td>
+            <td className={TD}><MovementBadge m={r.movement} refType={r.reference_type} /></td>
             <td className={cn(TD, "whitespace-nowrap tabular-nums")}>
               <p className="font-bold text-slate-800">{signOf(r)}{fmtQty(r.qty)} <span className="font-normal text-slate-400">{r.unit}</span></p>
               {r.unit_price != null && <p className="text-[11px] text-slate-400">@ {fmtRp(r.unit_price)}</p>}

@@ -175,7 +175,7 @@ export default function IncomingTab({ onToast, onChanged, reloadKey, liveKey }) 
         </div>
       </Toolbar>
 
-      <WhTable head={head} cards={cards}>
+      <WhTable wide head={head} cards={cards}>
         {loading ? (
           <TableMessage colSpan={head.length} loading />
         ) : rows.length === 0 ? (
@@ -189,7 +189,7 @@ export default function IncomingTab({ onToast, onChanged, reloadKey, liveKey }) 
             </td>
             <td className={TD}>
               <span className="inline-block whitespace-nowrap rounded-md bg-[#5f1340]/5 px-1.5 py-0.5 font-mono text-xs font-semibold text-[#5f1340]">{r.pr_code}</span>
-              {r.nama_barang && <p className="mx-auto mt-1 max-w-[200px] truncate text-xs text-slate-500" title={r.nama_barang}>{r.nama_barang}</p>}
+              {r.nama_barang && <p className="mx-auto mt-1 max-w-[160px] truncate text-xs text-slate-500" title={r.nama_barang}>{r.nama_barang}</p>}
               {r.kind !== "manual" && <p className="text-[11px] text-slate-400">oleh {fmtName(r.requester_name)}</p>}
             </td>
             <td className={TD}>

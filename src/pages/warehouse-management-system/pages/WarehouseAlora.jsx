@@ -23,6 +23,7 @@ const STAT_TONE = {
   amber: "bg-amber-50 text-amber-600 ring-amber-100",
   emerald: "bg-emerald-50 text-emerald-600 ring-emerald-100",
   sky: "bg-sky-50 text-sky-600 ring-sky-100",
+  rose: "bg-rose-50 text-rose-600 ring-rose-100",
 };
 
 function StatCard({ icon: Icon, label, value, tone, onClick }) {
@@ -47,6 +48,7 @@ function StatCard({ icon: Icon, label, value, tone, onClick }) {
  */
 export default function WarehouseAlora() {
   const [tab, setTab] = useState("incoming");
+  const [onlyLow, setOnlyLow] = useState(false);
   const [summary, setSummary] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [toast, setToast] = useState(null);
@@ -88,11 +90,13 @@ export default function WarehouseAlora() {
         </button>
       </PageHero>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard icon={HiOutlineInboxArrowDown} tone="amber" label="Menunggu Diterima"
 value={summary?.pending_incoming} onClick={() => setTab("incoming")} />
         <StatCard icon={HiOutlineArchiveBox} tone="emerald" label="Item Ada Stok"
-value={summary?.stock_items} onClick={() => setTab("stock")} />
+value={summary?.stock_items} onClick={() => { setOnlyLow(false); setTab("stock"); }} />
+        <StatCard icon={HiOutlineExclamationTriangle} tone="rose" label="Di Bawah Minimum"
+value={summary?.low_stock} onClick={() => { setOnlyLow(true); setTab("stock"); }} />
         <StatCard icon={HiOutlineTruck} tone="sky" label="Dalam Pengiriman"
 value={summary?.in_transit} onClick={() => setTab("distribution")} />
       </div>
@@ -120,7 +124,10 @@ value={summary?.in_transit} onClick={() => setTab("distribution")} />
         </nav>
 
         {tab === "incoming" && <IncomingTab onToast={showToast} onChanged={changed} reloadKey={reloadKey} liveKey={liveKey} />}
-        {tab === "stock" && <StockTab onToast={showToast} onChanged={changed} reloadKey={reloadKey} liveKey={liveKey} />}
+        {tab === "stock" && (
+          <StockTab onToast={showToast} onChanged={changed} reloadKey={reloadKey} liveKey={liveKey}
+            onlyLow={onlyLow} onOnlyLow={setOnlyLow} />
+        )}
         {tab === "distribution" && <DistributionTab onToast={showToast} onChanged={changed} reloadKey={reloadKey} liveKey={liveKey} />}
         {tab === "logs" && <LogTab onToast={showToast} reloadKey={reloadKey} liveKey={liveKey} />}
       </section>
