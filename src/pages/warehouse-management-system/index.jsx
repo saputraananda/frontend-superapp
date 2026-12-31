@@ -56,12 +56,17 @@ const MENU_SECTIONS = [
                 description: "Barang masuk, stok, distribusi",
             },
             {
+                to: `${WMS_BASE}/item-gudang`,
+                icon: HiOutlineCube,
+                label: "Master Item",
+                description: "Item Gudang Sentral",
+            },
+            {
                 to: `${WMS_BASE}/vendor`,
                 icon: HiOutlineTruck,
                 label: "Master Vendor",
                 description: "Vendor / pemasok Gudang Sentral",
             },
-
         ],
     },
     {

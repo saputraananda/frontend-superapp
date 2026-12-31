@@ -13,6 +13,7 @@ import Toast from "./Toast";
 import StatusBadge from "./StatusBadge";
 import { usePengajuanIkmMeta } from "../utils/metaContext";
 import ClassificationPicker from "./ClassificationPicker";
+import PaidQtyField from "../../pengajuan-alora/components/PaidQtyField";
 import { EditToggle, EditDataForm, EditItemForm, EditPaymentForm } from "./EditPengajuanPanels";
 
 const inputCls = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20";
@@ -38,7 +39,8 @@ const RupiahInput = ({ value, onChange, className, placeholder = "0" }) => (
 function initForm(mode, d) {
     if (mode === "pay") {
         return Number(d.status) === 5
-            ? { payment_method: "cash", nominal_bayar: Math.round(Number(d.estimasi_harga) * Number(d.ga_qty ?? d.qty ?? 1)), nominal: "", classifications: [] }
+            ? { payment_method: "cash", nominal_bayar: Math.round(Number(d.estimasi_harga) * Number(d.ga_qty ?? d.qty ?? 1)), nominal: "", classifications: [],
+                ...(d.type === "reimburse" ? {} : { paid_qty: String(Number(d.ga_qty ?? d.qty ?? 1)) }) }
             : { nominal: Math.round(d.sisa_bayar || 0) };
     }
     if (mode === "approve" && d.step === "ga") return {
@@ -79,6 +81,13 @@ function ActionPanel({ d, meta, mode, onCancel, onDone }) {
     const [err, setErr] = useState("");
     const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
+    // Total bayar ikut qty dibeli selama nominalnya belum diubah manual
+    const estTotal = (qty) => Math.round(Number(d.estimasi_harga || 0) * (Number(qty) || 0));
+    const changePaidQty = (v) => setForm(f => ({
+        ...f, paid_qty: v,
+        nominal_bayar: Number(f.nominal_bayar || 0) === estTotal(f.paid_qty) ? estTotal(v) : f.nominal_bayar,
+    }));
+
     // Saat panel dibuka: langsung gulir ke form isian & fokus ke kolom pertama
     const panelRef = useRef(null);
     useEffect(() => {
@@ -116,6 +125,7 @@ function ActionPanel({ d, meta, mode, onCancel, onDone }) {
                     fd.append(k, typeof v === "object" ? JSON.stringify(v) : v);
                 });
                 if (mode === "pay" && firstPay) {
+                    if (d.type !== "reimburse" && !(Number(form.paid_qty) > 0)) throw new Error("Qty dibeli wajib diisi dan lebih dari 0");
                     if (!form.payment_method || form.payment_method === "cash") fd.set("nominal", form.nominal_bayar);
                     else if (!form.nominal) throw new Error("Isi nominal cicilan pertama");
                 }
@@ -222,6 +232,10 @@ function ActionPanel({ d, meta, mode, onCancel, onDone }) {
                                     <option value="kredit">Kredit (cicilan)</option>
                                 </select>
                             </label>
+                        )}
+                        {d.type !== "reimburse" && (
+                            <PaidQtyField value={form.paid_qty} onChange={changePaidQty}
+                                requested={d.qty} approved={d.ga_qty} unit={d.satuan || ""} />
                         )}
                         <label className="text-xs text-slate-500">Total yang harus dibayar
                             <RupiahInput className={inputCls} value={form.nominal_bayar} onChange={v => set("nominal_bayar", v)} />
@@ -542,6 +556,9 @@ export default function DetailPengajuanIKM({ source, id, onClose, onChanged }) {
                                 </div>
                                 {editing === "payment" && <EditPaymentForm {...editProps} />}
                                 <div className={cn("grid grid-cols-2 sm:grid-cols-3 gap-3", editing === "payment" && "hidden")}>
+                                    {!reimb && d.paid_qty != null && (
+                                        <Info label="Qty Dibeli">{Number(d.paid_qty)} {d.satuan || ""}{Number(d.paid_qty) !== qtyFinal && <span className="block text-[10px] text-amber-600">{d.ga_qty != null ? "Disetujui" : "Diajukan"} {qtyFinal}</span>}</Info>
+                                    )}
                                     <Info label="Metode">{d.payment_method === "kredit" ? "Kredit" : d.payment_method === "cash" ? "Cash" : "—"}</Info>
                                     <Info label="Total">{rupiah(d.nominal_bayar)}</Info>
                                     <Info label="Sudah Dibayar"><span className="text-emerald-700">{rupiah(d.paid_total)}</span></Info>

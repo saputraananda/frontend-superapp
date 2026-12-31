@@ -18,8 +18,12 @@ export const fmtDateTime = (v) => {
   return bulan ? `${Number(day)} ${bulan} ${y}${t ? ` ${t.replace(":", ".")}` : ""}` : s;
 };
 
-/** Input qty boleh koma: "9,5" → 9.5 */
-export const parseQty = (v) => Number(String(v ?? "").replace(",", ".")) || 0;
+/** Input qty boleh koma: "9,5" → 9.5. Titik ribuan juga dibaca: "1.300" → 1300 (qty maks. 2 desimal). */
+export const parseQty = (v) => {
+  const s = String(v ?? "").trim();
+  if (/^[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/.test(s)) return Number(s.replace(/\./g, "").replace(",", ".")) || 0;
+  return Number(s.replace(",", ".")) || 0;
+};
 export const cleanQtyInput = (v) => String(v ?? "").replace(/[^\d.,]/g, "");
 
 export const MOVEMENT_LABEL = {
@@ -43,9 +47,9 @@ export const inputCls =
 export const fmtName = (v) =>
   v ? String(v).toLowerCase().replace(/(^|[\s.'-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()) : "—";
 
-/** Kelas sel tabel WMS — header & isi rata tengah. */
-export const TH = "px-3 py-3 xl:px-4 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap";
-export const TD = "px-3 py-3.5 text-center align-middle xl:px-4";
+/** Kelas sel tabel WMS — rata tengah, jarak kolom mengikuti lebar area tabel (lihat WhTable). */
+export const TH = "px-2 py-3 text-center text-[11px] font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap [@container(min-width:1200px)]:px-4";
+export const TD = "px-2 py-3 text-center align-middle [@container(min-width:1200px)]:px-4";
 
 /** Sumber barang masuk Warehouse di luar pengajuan (tr_wh_receipt.source). */
 export const RECEIPT_SOURCES = [

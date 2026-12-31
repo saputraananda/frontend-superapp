@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../../../lib/api";
 import { cn, toTitleCase, formatRupiahInput, stripRupiah, rupiah } from "../utils/format";
 import ClassificationPicker from "./ClassificationPicker";
+import PaidQtyField from "../../pengajuan-alora/components/PaidQtyField";
 import MultiSelect from "./MultiSelectDropdown";
 
 // Form edit di modal Detail Pengajuan IKM — dipakai Tim Finance / Admin Finance (dan GA sebelum Finance),
@@ -190,6 +191,8 @@ export function EditPaymentForm({ d, meta, onSaved, onError }) {
     const [custom, setCustom] = useState("");
     const [adding, setAdding] = useState(false);
     const [extra, setExtra] = useState([]);
+    const reimb = d.type === "reimburse";
+    const [paidQty, setPaidQty] = useState(String(Number(d.paid_qty ?? d.ga_qty ?? d.qty ?? 1)));
     const options = [...(meta?.classifications || []), ...extra.filter((x) => !(meta?.classifications || []).some((c) => c.id === x.id))]
         .filter((c) => Number(c.is_active))
         .sort((a, b) => a.classification_name.localeCompare(b.classification_name));
@@ -209,7 +212,7 @@ export function EditPaymentForm({ d, meta, onSaved, onError }) {
         try {
             const r = await api(`/pengajuan-ikm/${d.pr_id}/edit-payment`, {
                 method: "PUT",
-                body: JSON.stringify({ nominal_bayar: nominal, admin_fee: adminFee, classifications: classes }),
+                body: JSON.stringify({ ...(reimb ? {} : { paid_qty: paidQty }), nominal_bayar: nominal, admin_fee: adminFee, classifications: classes }),
             });
             onSaved(r.message);
         } catch (e) { onError(e.message); } finally { setBusy(false); }
@@ -231,6 +234,10 @@ export function EditPaymentForm({ d, meta, onSaved, onError }) {
                 <label className={LBL}>Biaya Admin (Opsional)</label>
                 <RpInput value={adminFee} onChange={setAdminFee} />
             </div>
+            {!reimb && (
+                <PaidQtyField value={paidQty} onChange={setPaidQty} inputClassName="py-1.5"
+                    requested={d.qty} approved={d.ga_qty} unit={d.satuan || ""} />
+            )}
             <div className="sm:col-span-2">
                 <label className={LBL}>Klasifikasi <span className="text-rose-500">*</span></label>
                 <ClassificationPicker
@@ -245,7 +252,7 @@ export function EditPaymentForm({ d, meta, onSaved, onError }) {
                     onSplitsChange={(sp) => setClasses((cur) => cur.map((c) => ({ ...c, nominal: stripRupiah(sp[String(c.id)] || "") })))}
                     totalNominal={Number(nominal) || 0} />
             </div>
-            <SaveRow busy={busy} disabled={!classes.length || !(Number(nominal) > 0)} onSave={save} />
+            <SaveRow busy={busy} disabled={!classes.length || !(Number(nominal) > 0) || (!reimb && !(Number(paidQty) > 0))} onSave={save} />
         </div>
     );
 }

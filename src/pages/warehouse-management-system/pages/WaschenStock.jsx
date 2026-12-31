@@ -239,9 +239,9 @@ export default function WaschenStock() {
               className={cn("group cursor-pointer transition hover:bg-slate-50/70", r.is_low && "bg-amber-50/40")}>
               <td className={cn(TD, "tabular-nums text-slate-400")}>{i + 1}</td>
               <td className={TD}>
-                <p className="inline-flex items-center gap-1 font-semibold text-slate-800 group-hover:text-[#5f1340]">
+                <p className="font-semibold text-slate-800 group-hover:text-[#5f1340]">
                   {r.item_name}
-                  <HiOutlineChevronRight className="h-3.5 w-3.5 text-slate-300 group-hover:text-[#5f1340]" />
+                  <HiOutlineChevronRight className="ml-1 inline h-3.5 w-3.5 text-slate-300 group-hover:text-[#5f1340]" />
                 </p>
               </td>
               <td className={cn(TD, "whitespace-nowrap")}><StockCell r={r} /></td>

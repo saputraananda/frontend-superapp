@@ -169,6 +169,7 @@ import CashDepositPage from "./pages/my-waschen/components/Transaction/CashDepos
 import NotaSettings from "./pages/my-waschen/components/MasterData/NotaSettings";
 import WaschenMaster from "./pages/warehouse-management-system/pages/WaschenMaster";
 import WarehouseManagementSystem from "./pages/warehouse-management-system";
+import SentralMaster from "./pages/warehouse-management-system/pages/SentralMaster";
 import WarehouseAlora from "./pages/warehouse-management-system/pages/WarehouseAlora";
 import UnitComingSoon from "./pages/warehouse-management-system/pages/UnitComingSoon";
 import WaschenStock from "./pages/warehouse-management-system/pages/WaschenStock";
@@ -795,6 +796,7 @@ export default function App() {
         <Route element={<ProtectedRoute user={user} allowedRoles={appRoles["/warehouse-management-system"]}><WarehouseManagementSystem /></ProtectedRoute>}>
           <Route path="/warehouse-management-system" element={<Navigate to="/warehouse-management-system/warehouse-alora" replace />} />
           <Route path="/warehouse-management-system/warehouse-alora" element={<WarehouseAlora />} />
+          <Route path="/warehouse-management-system/item-gudang" element={<SentralMaster />} />
           <Route path="/warehouse-management-system/master-vendor" element={<Navigate to="/warehouse-management-system/vendor" replace />} />
           <Route path="/warehouse-management-system/vendor" element={<VendorPage unit="alora" />} />
           <Route path="/warehouse-management-system/waschen/vendor" element={<VendorPage unit="waschen" />} />

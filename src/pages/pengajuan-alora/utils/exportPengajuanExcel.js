@@ -186,7 +186,7 @@ export function exportPengajuanExcel({ records, periodLabel, filters, extraFilte
     const csC = makeCellStyle(isAlt, "center");
     const csR = makeCellStyle(isAlt, "right");
 
-    const finalQty = row.ga_qty ? Number(row.ga_qty) : Number(row.qty);
+    const finalQty = Number(row.paid_qty) || Number(row.ga_qty) || Number(row.qty); // qty dibeli bila sudah dibayar
     const totalEst = row.estimasi_harga ? Number(row.estimasi_harga) * finalQty : 0;
     const agingDays = getAgingDays(row);
     const agingBucket = getAgingBucket(agingDays);
@@ -267,7 +267,7 @@ export function exportPengajuanExcel({ records, periodLabel, filters, extraFilte
 
   // Summary row
   const totalNominal = records.reduce((sum, r) => {
-    const q = r.ga_qty ? Number(r.ga_qty) : Number(r.qty);
+    const q = Number(r.paid_qty) || Number(r.ga_qty) || Number(r.qty);
     return sum + (Number(r.estimasi_harga) || 0) * q;
   }, 0);
 
@@ -369,7 +369,7 @@ export function exportPengajuanExcel({ records, periodLabel, filters, extraFilte
   });
 
   const calcBucketTotal = (bucket) => agingData[bucket].reduce((s, r) => {
-    const q = r.ga_qty ? Number(r.ga_qty) : Number(r.qty);
+    const q = Number(r.paid_qty) || Number(r.ga_qty) || Number(r.qty);
     return s + (Number(r.estimasi_harga) || 0) * q;
   }, 0);
 
@@ -438,7 +438,7 @@ export function exportPengajuanExcel({ records, periodLabel, filters, extraFilte
         const cs = makeCellStyle(isAlt);
         const csC = makeCellStyle(isAlt, "center");
         const csR = makeCellStyle(isAlt, "right");
-        const q = r.ga_qty ? Number(r.ga_qty) : Number(r.qty);
+        const q = Number(r.paid_qty) || Number(r.ga_qty) || Number(r.qty);
         const nom = (Number(r.estimasi_harga) || 0) * q;
         const days = getAgingDays(r);
 
