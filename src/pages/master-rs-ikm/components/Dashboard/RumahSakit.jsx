@@ -631,7 +631,7 @@ function HospitalForm({ initial, onSubmit, onClose, loading, onRefresh }) {
 							</div>
 
 							<div>
-								<label className={labelCls}>Kg Perjanjian (Minimum per Serah Terima)</label>
+								<label className={labelCls}>Kg Minimum per Serah Terima</label>
 								<input
 									type="number"
 									min="0"
@@ -639,10 +639,10 @@ function HospitalForm({ initial, onSubmit, onClose, loading, onRefresh }) {
 									className={inputCls}
 									value={form.kg_agreement}
 									onChange={set("kg_agreement")}
-									placeholder="Kosongkan jika tidak ada perjanjian"
+									placeholder="Kosongkan jika tidak ada minimum"
 								/>
 								<p className="mt-1 text-[11px] text-slate-500">
-									Kg yang ditagihkan = kg aktual + kg perjanjian. Berlaku untuk semua transaksi RS ini, termasuk transaksi lama.
+									Kalau kg aktual di bawah angka ini, yang ditagih angka minimum. Kalau lebih, ditagih sesuai kg aktual. Berlaku untuk semua transaksi RS ini, termasuk transaksi lama.
 								</p>
 							</div>
 
@@ -1515,7 +1515,7 @@ export default function RumahSakitPage() {
 									)}
 									{Number(detailModal.billing_by_kg) === 1 && (
 										<div>
-											<label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Kg Perjanjian</label>
+											<label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Kg Minimum</label>
 											<div className="text-xs font-semibold text-slate-700">
 												{detailModal.kg_agreement != null && detailModal.kg_agreement !== ""
 													? `${Number(detailModal.kg_agreement).toLocaleString("id-ID", { maximumFractionDigits: 2 })} Kg`

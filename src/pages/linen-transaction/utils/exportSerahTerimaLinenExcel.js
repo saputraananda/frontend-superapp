@@ -125,7 +125,7 @@ function writeSheet(workbook, ws, { tx, title, unitName, items, stages, images, 
     const r1 = addMetaPair("Perhitungan Valet bersama RS", fmtKg(tx.total_kg_valet), "Layanan Express", isExpress ? "Ya (Express)" : "Tidak");
     r1.getCell(7).font = { bold: true, size: 10, color: { argb: isExpress ? "FFB45309" : "FF0F172A" } };
     if (isBillingKg) {
-      addMetaPair("Perhitungan Admin IKM", fmtKg(tx.total_kg_admin), "Kg Perjanjian", fmtKg(tx.kg_agreement));
+      addMetaPair("Perhitungan Admin IKM", fmtKg(tx.total_kg_admin), "Kg Minimum", fmtKg(tx.kg_agreement));
       const regular = num(tx.price_per_kg);
       const custom = num(tx.express_price_per_kg);
       const expressPrice = custom != null ? custom : regular != null ? regular * 2 : null;
