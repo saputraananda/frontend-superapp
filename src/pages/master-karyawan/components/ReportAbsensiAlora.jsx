@@ -105,7 +105,7 @@ function formatLateCell(row) {
 	const hasMinutes = row?.late_minutes != null && Number(row.late_minutes) > 0;
 	const reason = row?.late_reason?.trim() || null;
 	if (!row?.late_category && !hasMinutes && !reason) {
-		return { category: "-", duration: null, reason: null };
+		return { category: "-", duration: null, reason: null, note: null };
 	}
 	const category =
 		row.late_category === "planned"
@@ -119,7 +119,17 @@ function formatLateCell(row) {
 		category,
 		duration: formatLateHours(row.late_minutes != null ? Number(row.late_minutes) : null),
 		reason,
+		note: row?.late_note?.trim() || null,
 	};
+}
+
+function LateNote({ note }) {
+	if (!note) return null;
+	return (
+		<p className="line-clamp-2 text-[11px] text-sky-700" title={note}>
+			Catatan karyawan: {note}
+		</p>
+	);
 }
 
 function LateCell({ row }) {
@@ -144,6 +154,7 @@ function LateCell({ row }) {
 						{late.reason}
 					</p>
 				)}
+				<LateNote note={late.note} />
 			</div>
 		);
 	}
@@ -166,6 +177,7 @@ function LateCell({ row }) {
 						{late.reason}
 					</p>
 				)}
+				<LateNote note={late.note} />
 			</div>
 		);
 	}
@@ -183,6 +195,7 @@ function LateCell({ row }) {
 			) : (
 				<p className="text-[11px] text-slate-400">-</p>
 			)}
+			<LateNote note={late.note} />
 		</div>
 	);
 }
@@ -235,7 +248,7 @@ function resolvePhotoUrl(url) {
 	return `${BASE_URL}${url.startsWith("/") ? url : `/${url}`}`;
 }
 
-// Telat >= 60 menit (dari 08:00) setara jam masuk 09:00 ke atas; di bawah itu tidak bisa dipotong lembur/RO.
+// Telat >= 60 menit (dari jam masuk) setara 1 jam setelah jam masuk; di bawah itu tidak bisa dipotong lembur/RO.
 const LATE_COMPENSATE_MIN_MINUTES = 60;
 
 const PERIOD_MONTHS = [
@@ -1503,6 +1516,7 @@ export default function ReportAbsensiAlora() {
 																{late.duration && (
 																	<p className="text-[11px] text-slate-400">Durasi Asli: {late.duration}</p>
 																)}
+																<LateNote note={late.note} />
 															</div>
 														);
 													}
@@ -1516,6 +1530,7 @@ export default function ReportAbsensiAlora() {
 															) : (
 																<p className="text-slate-400">-</p>
 															)}
+															<LateNote note={late.note} />
 														</div>
 													);
 												})()}

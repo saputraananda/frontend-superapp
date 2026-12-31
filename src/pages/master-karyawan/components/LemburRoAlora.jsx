@@ -153,8 +153,13 @@ function SortTh({ col, label, sort, onSort, className = "" }) {
 
 function ActionModal({ mode, role, item, onClose, onConfirm, busy }) {
 	const [note, setNote] = useState("");
+	const [hours, setHours] = useState("");
 	if (!item || !mode) return null;
 	const isReject = mode === "reject";
+	const requested = Number(item.duration_hours) || 0;
+	const showHours = !isReject && item.request_type === "lembur";
+	const hoursValue = hours === "" ? requested : Number(hours);
+	const hoursInvalid = showHours && (!Number.isFinite(hoursValue) || hoursValue <= 0 || hoursValue > requested);
 
 	return createPortal(
 		<div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" onClick={onClose}>
@@ -201,11 +206,32 @@ function ActionModal({ mode, role, item, onClose, onConfirm, busy }) {
 						/>
 					</div>
 				) : (
+					<>
+					{showHours ? (
+						<div className="mb-4">
+							<label className="mb-1.5 block text-xs font-semibold text-slate-500">
+								Jam disetujui (diajukan {hoursToHM(requested)})
+							</label>
+							<input
+								type="number"
+								step="0.25"
+								min="0.25"
+								max={requested}
+								value={hours === "" ? requested : hours}
+								onChange={(e) => setHours(e.target.value)}
+								className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-200"
+							/>
+							<p className={cn("mt-1 text-xs", hoursInvalid ? "text-rose-600" : "text-slate-500")}>
+								{hoursInvalid ? "Jam harus lebih dari 0 dan tidak melebihi jam diajukan" : `= ${hoursToHM(hoursValue)}`}
+							</p>
+						</div>
+					) : null}
 					<p className="mb-5 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
 						{role === "Supervisor"
 							? "Pengajuan akan disetujui final (tidak diteruskan ke HRD)."
 							: "Pengajuan akan disetujui final."}
 					</p>
+					</>
 				)}
 
 				<div className="flex justify-end gap-2">
@@ -214,8 +240,8 @@ function ActionModal({ mode, role, item, onClose, onConfirm, busy }) {
 					</button>
 					<button
 						type="button"
-						disabled={busy || (isReject && !note.trim())}
-						onClick={() => onConfirm(note)}
+						disabled={busy || (isReject && !note.trim()) || hoursInvalid}
+						onClick={() => onConfirm(note, hoursValue !== requested ? hoursValue : undefined)}
 						className={cn(
 							"rounded-xl px-5 py-2 text-sm font-semibold text-white shadow-sm transition disabled:opacity-60",
 							isReject ? "bg-rose-600 hover:bg-rose-700" : "bg-emerald-600 hover:bg-emerald-700",
@@ -375,7 +401,7 @@ export default function LemburRoAlora() {
 		});
 	}, [records, sort]);
 
-	const runAction = async (note) => {
+	const runAction = async (note, approvedHours) => {
 		if (!actionState?.item) return;
 		const { item, mode, role } = actionState;
 		setBusy(true);
@@ -388,7 +414,7 @@ export default function LemburRoAlora() {
 
 			await api(path, {
 				method: "PUT",
-				body: JSON.stringify(mode === "reject" ? { reason: note } : {}),
+				body: JSON.stringify(mode === "reject" ? { reason: note } : approvedHours != null ? { approved_hours: approvedHours } : {}),
 			});
 			showToast(mode === "reject" ? "Pengajuan ditolak" : "Pengajuan disetujui");
 			setActionState(null);
@@ -566,7 +592,10 @@ export default function LemburRoAlora() {
 									<td className="px-4 py-3"><TypeBadge type={row.request_type} /></td>
 									<td className="px-4 py-3 text-xs text-slate-600">{formatDateOnly(row.work_date)}</td>
 									<td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">{row.start_time}–{row.end_time}</td>
-									<td className="px-4 py-3 text-xs text-slate-600">{hoursToHM(row.duration_hours)}</td>
+									<td className="px-4 py-3 text-xs text-slate-600">
+										{hoursToHM(row.duration_hours)}
+										{row.requested_hours != null ? <span className="block text-[10px] text-slate-400">diajukan {hoursToHM(row.requested_hours)}</span> : null}
+									</td>
 									<td className="px-4 py-3 text-xs text-slate-600">
 										{row.request_type === "replace_off" ? (COMP_META[row.compensation_type] || "—") : "—"}
 									</td>

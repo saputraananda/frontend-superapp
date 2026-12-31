@@ -11,17 +11,27 @@ import {
 } from "react-icons/hi";
 import { api } from "../../../lib/api";
 
+const WEEKDAY_HEADERS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
+
+function buildDateRange(start, end) {
+  const out = [];
+  const last = new Date(`${end}T12:00:00+07:00`);
+  for (let d = new Date(`${start}T12:00:00+07:00`); d <= last; d.setUTCDate(d.getUTCDate() + 1)) {
+    out.push(d.toISOString().slice(0, 10));
+  }
+  return out;
+}
+
 export default function HariLiburAlora() {
   const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
   const [cutoffs, setCutoffs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [savingMonth, setSavingMonth] = useState(null);
   const [toast, setToast] = useState(null);
 
   // Modal edit state
   const [modalItem, setModalItem] = useState(null);
-  const [editDays, setEditDays] = useState(0);
+  const [editDates, setEditDates] = useState([]);
   const [editNotes, setEditNotes] = useState("");
   const [modalSaving, setModalSaving] = useState(false);
 
@@ -54,13 +64,13 @@ export default function HariLiburAlora() {
 
   const handleOpenEdit = (item) => {
     setModalItem(item);
-    setEditDays(item.additional_holiday_days || 0);
+    setEditDates(item.holiday_dates || []);
     setEditNotes(item.notes || "");
   };
 
   const handleCloseModal = () => {
     setModalItem(null);
-    setEditDays(0);
+    setEditDates([]);
     setEditNotes("");
   };
 
@@ -74,7 +84,7 @@ export default function HariLiburAlora() {
         body: JSON.stringify({
           cutoff_month: modalItem.cutoff_month,
           cutoff_year: modalItem.cutoff_year,
-          additional_holiday_days: Number(editDays) || 0,
+          dates: editDates,
           notes: editNotes,
         }),
       });
@@ -94,32 +104,10 @@ export default function HariLiburAlora() {
     }
   };
 
-  // Quick inline save from table input
-  const handleInlineSave = async (item, newDays, newNotes) => {
-    setSavingMonth(item.cutoff_month);
-    try {
-      const res = await api("/alora/holidays/cutoff", {
-        method: "POST",
-        body: JSON.stringify({
-          cutoff_month: item.cutoff_month,
-          cutoff_year: item.cutoff_year,
-          additional_holiday_days: Math.max(0, parseInt(newDays, 10) || 0),
-          notes: newNotes !== undefined ? newNotes : item.notes,
-        }),
-      });
-
-      if (res?.success) {
-        showToast(`Libur cut-off ${item.month_name} diperbarui`, "success");
-        fetchCutoffs(selectedYear);
-      } else {
-        showToast(res?.message || "Gagal memperbarui", "error");
-      }
-    } catch (err) {
-      console.error("[HariLibur] handleInlineSave:", err);
-      showToast(err?.message || "Gagal menyimpan", "error");
-    } finally {
-      setSavingMonth(null);
-    }
+  const toggleDate = (dateStr) => {
+    setEditDates((prev) =>
+      prev.includes(dateStr) ? prev.filter((d) => d !== dateStr) : [...prev, dateStr].sort()
+    );
   };
 
   // Calculate annual stats
@@ -159,8 +147,8 @@ export default function HariLiburAlora() {
             Hari Libur per Cut-Off
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Kelola jumlah hari libur tambahan per periode cut-off (26 bulan lalu s/d 25 bulan berjalan).
-            Hari Minggu otomatis dihitung sebagai hari libur default.
+            Pilih tanggal hari libur tambahan per periode cut-off (26 bulan lalu s/d 25 bulan berjalan). Periode yang cut-off-nya sudah lewat terkunci.
+            Hari Minggu dan, mulai 1 Jan 2027, hari Senin otomatis dihitung sebagai hari libur default.
           </p>
         </div>
 
@@ -211,7 +199,7 @@ export default function HariLiburAlora() {
 
         <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-sm">
           <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-            Hari Minggu (Default)
+            Libur Mingguan (Default)
           </span>
           <div className="text-2xl font-black text-slate-700 mt-1">
             {totalSundaysYear}{" "}
@@ -251,8 +239,8 @@ export default function HariLiburAlora() {
             Formula Perhitungan Hari Kerja per Cut-Off:
           </p>
           <p className="text-blue-700 mt-0.5">
-            <strong>Hari Kerja</strong> = <strong>Total Hari</strong> - (<strong>Hari Minggu</strong> + <strong>Libur Tambahan</strong>).
-            Anda cukup mengisi kolom <strong>Libur Tambahan</strong> di bawah, sistem Alora Mobile akan otomatis menghitung hari kerja karyawan.
+            <strong>Hari Kerja</strong> = <strong>Total Hari</strong> - (<strong>Libur Mingguan</strong> + <strong>Libur Tambahan</strong>).
+            Pilih tanggal libur tambahan lewat tombol <strong>Pilih Tanggal</strong> di kolom Aksi, sistem Alora Mobile akan otomatis menghitung hari kerja karyawan.
           </p>
         </div>
       </div>
@@ -287,7 +275,7 @@ export default function HariLiburAlora() {
                 <tr>
                   <th className="py-3.5 px-5">Periode Cut-Off</th>
                   <th className="py-3.5 px-4 text-center">Total Hari</th>
-                  <th className="py-3.5 px-4 text-center">Minggu (Default)</th>
+                  <th className="py-3.5 px-4 text-center">Libur Mingguan</th>
                   <th className="py-3.5 px-5 text-center">Libur Tambahan</th>
                   <th className="py-3.5 px-4 text-center">Total Libur</th>
                   <th className="py-3.5 px-4 text-center">Hari Kerja</th>
@@ -337,25 +325,14 @@ export default function HariLiburAlora() {
                         </span>
                       </td>
 
-                      {/* Additional Holidays (Editable) */}
+                      {/* Additional Holidays (dipilih per tanggal) */}
                       <td className="py-3.5 px-5 text-center">
-                        <div className="inline-flex items-center gap-1.5">
-                          <input
-                            type="number"
-                            min="0"
-                            max={item.total_days}
-                            defaultValue={item.additional_holiday_days || 0}
-                            key={`${item.cutoff_month}-${item.additional_holiday_days}`}
-                            onBlur={(e) => {
-                              const val = parseInt(e.target.value, 10);
-                              if (!isNaN(val) && val !== item.additional_holiday_days) {
-                                handleInlineSave(item, val);
-                              }
-                            }}
-                            className="w-16 text-center font-bold text-blue-600 bg-white border border-slate-300 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 shadow-inner"
-                          />
-                          <span className="text-xs text-slate-400">hari</span>
-                        </div>
+                        <span className="font-bold text-blue-600">{item.additional_holiday_days || 0} hari</span>
+                        {item.is_locked && (
+                          <span className="ml-2 px-2 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-500 rounded-full">
+                            Terkunci
+                          </span>
+                        )}
                       </td>
 
                       {/* Total Holidays (Sundays + Additional) */}
@@ -385,7 +362,7 @@ export default function HariLiburAlora() {
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition"
                         >
                           <HiOutlinePencilAlt className="w-4 h-4" />
-                          <span>Edit</span>
+                          <span>{item.is_locked ? "Lihat" : "Pilih Tanggal"}</span>
                         </button>
                       </td>
                     </tr>
@@ -400,11 +377,11 @@ export default function HariLiburAlora() {
       {/* Edit Modal */}
       {modalItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5 animate-scaleUp">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-5 animate-scaleUp">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-lg font-bold text-slate-800">
-                  Edit Libur Cut-Off {modalItem.month_name} {modalItem.cutoff_year}
+                  Libur Cut-Off {modalItem.month_name} {modalItem.cutoff_year}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Periode: {modalItem.period_range_label} ({modalItem.total_days} hari)
@@ -422,34 +399,57 @@ export default function HariLiburAlora() {
             <form onSubmit={handleSaveModal} className="space-y-4">
               {/* Minggu default */}
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80 flex items-center justify-between text-xs">
-                <span className="text-slate-600 font-medium">Hari Minggu (Default Libur)</span>
+                <span className="text-slate-600 font-medium">Libur Mingguan (Default)</span>
                 <span className="font-bold text-slate-800 bg-white px-2.5 py-1 rounded-md border border-slate-200">
                   {modalItem.sunday_days} hari
                 </span>
               </div>
 
-              {/* Input Libur Tambahan */}
+              {modalItem.is_locked && (
+                <div className="bg-slate-100 border border-slate-200 rounded-xl p-3 text-xs text-slate-600 font-medium">
+                  Periode ini sudah ditutup (cut-off lewat). Hari libur tidak bisa diubah.
+                </div>
+              )}
+
+              {/* Pilih tanggal libur tambahan */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Jumlah Hari Libur Tambahan <span className="text-red-500">*</span>
+                  Pilih Tanggal Libur Tambahan
                 </label>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="number"
-                    min="0"
-                    max={modalItem.total_days}
-                    value={editDays}
-                    onChange={(e) => setEditDays(e.target.value)}
-                    required
-                    className="w-full text-base font-bold text-slate-800 bg-white border border-slate-300 rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
-                    placeholder="0"
-                  />
-                  <span className="text-sm font-semibold text-slate-500 whitespace-nowrap">
-                    hari
-                  </span>
+                <div className="grid grid-cols-7 gap-1 text-center">
+                  {WEEKDAY_HEADERS.map((h) => (
+                    <div key={h} className="text-[10px] font-bold text-slate-400 uppercase py-1">{h}</div>
+                  ))}
+                  {Array.from({
+                    length: (new Date(`${modalItem.period_start}T12:00:00+07:00`).getUTCDay() + 6) % 7,
+                  }).map((_, i) => (
+                    <div key={`pad-${i}`} />
+                  ))}
+                  {buildDateRange(modalItem.period_start, modalItem.period_end).map((dateStr) => {
+                    const isWeeklyOff = (modalItem.weekly_off_dates || []).includes(dateStr);
+                    const selected = editDates.includes(dateStr);
+                    return (
+                      <button
+                        key={dateStr}
+                        type="button"
+                        disabled={isWeeklyOff || modalItem.is_locked}
+                        onClick={() => toggleDate(dateStr)}
+                        title={isWeeklyOff ? "Libur mingguan" : dateStr}
+                        className={`py-2 rounded-lg text-xs font-semibold border transition ${
+                          isWeeklyOff
+                            ? "bg-slate-100 text-slate-300 border-slate-100 cursor-not-allowed"
+                            : selected
+                              ? "bg-amber-400 text-white border-amber-400"
+                              : "bg-white text-slate-700 border-slate-200 hover:bg-blue-50"
+                        } ${modalItem.is_locked && !isWeeklyOff ? "cursor-default" : ""}`}
+                      >
+                        {Number(dateStr.slice(8, 10))}
+                      </button>
+                    );
+                  })}
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1">
-                  Masukkan jumlah hari libur nasional / cuti bersama selain hari Minggu.
+                <p className="text-[11px] text-slate-400 mt-1.5">
+                  {editDates.length} tanggal dipilih. Tanggal abu-abu sudah libur mingguan.
                 </p>
               </div>
 
@@ -459,7 +459,7 @@ export default function HariLiburAlora() {
                 <span className="text-sm font-black text-emerald-700">
                   {Math.max(
                     0,
-                    modalItem.total_days - modalItem.sunday_days - (Number(editDays) || 0)
+                    modalItem.total_days - modalItem.sunday_days - editDates.length
                   )}{" "}
                   hari
                 </span>
@@ -473,6 +473,7 @@ export default function HariLiburAlora() {
                 <input
                   type="text"
                   value={editNotes}
+                  disabled={modalItem.is_locked}
                   onChange={(e) => setEditNotes(e.target.value)}
                   placeholder="Contoh: Maulid Nabi & Cuti Bersama"
                   className="w-full text-sm text-slate-800 bg-white border border-slate-300 rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
@@ -486,15 +487,17 @@ export default function HariLiburAlora() {
                   onClick={handleCloseModal}
                   className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition"
                 >
-                  Batal
+                  {modalItem.is_locked ? "Tutup" : "Batal"}
                 </button>
-                <button
-                  type="submit"
-                  disabled={modalSaving}
-                  className="px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition disabled:opacity-50"
-                >
-                  {modalSaving ? "Menyimpan..." : "Simpan Perubahan"}
-                </button>
+                {!modalItem.is_locked && (
+                  <button
+                    type="submit"
+                    disabled={modalSaving}
+                    className="px-5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition disabled:opacity-50"
+                  >
+                    {modalSaving ? "Menyimpan..." : "Simpan Perubahan"}
+                  </button>
+                )}
               </div>
             </form>
           </div>
