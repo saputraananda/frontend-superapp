@@ -5,8 +5,11 @@ import {
   HiOutlineFaceSmile, HiOutlineFaceFrown, HiOutlineMinus,
   HiOutlineArrowTrendingUp, HiOutlineClipboardDocumentList,
   HiOutlineClock, HiOutlineArrowPath, HiOutlineSparkles,
-  HiOutlineXMark, HiOutlineFunnel, HiOutlinePencilSquare,
+  HiOutlineXMark, HiOutlineFunnel, HiOutlinePencilSquare, HiOutlineArrowDownTray,
 } from "react-icons/hi2";
+import CutoffPeriodFilter from "../../my-waschen/components/CutoffPeriodFilter";
+import useCutoffPeriod from "../../my-waschen/hooks/useCutoffPeriod";
+import { exportCsatCleanoxExcel } from "../utils/exportCsatCleanoxExcel";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip as RechartsTooltip, ResponsiveContainer, Legend,
@@ -257,6 +260,48 @@ function LayananEditor({ row, onSaved }) {
   );
 }
 
+/** Export Excel memakai periode sendiri, tidak mengubah statistik atau filter tabel. */
+function ExportCsatCard() {
+  const cutoff = useCutoffPeriod();
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+
+  const handleExport = async () => {
+    const { dateFrom, dateTo, isCustomDate, periodLabel } = cutoff;
+    setExporting(true);
+    setExportError("");
+    try {
+      const res = await api(`/csat-nps/export/cleanox?${new URLSearchParams({ dateFrom, dateTo })}`);
+      exportCsatCleanoxExcel(res.data, {
+        periodLabel: isCustomDate ? `${dateFrom} s-d ${dateTo}` : periodLabel,
+        dateFrom,
+        dateTo,
+      });
+    } catch (e) {
+      setExportError(e.message || "Gagal export data CSAT");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-bold text-slate-800">Export Excel CSAT</h2>
+          <p className="text-[11px] text-slate-400">Ringkasan, detail nota, detail respon, dan item layanan.</p>
+        </div>
+        <button type="button" onClick={handleExport} disabled={exporting || !cutoff.dateFrom || !cutoff.dateTo}
+          className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700 transition disabled:opacity-60">
+          <HiOutlineArrowDownTray className="h-4 w-4" /> {exporting ? "Menyiapkan..." : "Export Excel"}
+        </button>
+      </div>
+      <CutoffPeriodFilter cutoff={cutoff} variant="compact" />
+      {exportError && <p role="alert" className="text-xs font-semibold text-red-600">{exportError}</p>}
+    </section>
+  );
+}
+
 export default function CsatCleanox() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -392,6 +437,8 @@ export default function CsatCleanox() {
             </button>
           </div>
         </section>
+
+        <ExportCsatCard />
 
         {/* ── Stat Cards ── */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
