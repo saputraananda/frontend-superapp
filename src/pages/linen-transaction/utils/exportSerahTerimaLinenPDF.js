@@ -1,8 +1,14 @@
-import kopSuratIkm from "../../../assets/images/kop_surat_ikm.png";
+import ikmLogo from "../../../assets/images/ikm.png";
 import { buildSerahTerimaExportData, signatureStages, toTitleCase } from "./serahTerimaLinenExportData";
 
-// Disamakan dengan PDF Serah Terima Linen di LMS (/rs/serah-terima-linen):
-// halaman 1 ringkasan global, lalu satu halaman per unit/ruangan, kop surat diulang per halaman.
+// Mengikuti formulir kertas IKM: F4, dua kolom, satu formulir WAJIB muat satu halaman
+// (tinggi baris & huruf mengecil sesuai jumlah linen). Linen Sewa dulu, pembatas, lalu Linen RS.
+// Khusus SuperApp; PDF di LMS punya tampilan sendiri.
+
+const PAGE_W = 215; // mm, F4
+const PAGE_H = 330;
+const MAX_ROW = 6.6; // mm, agar formulir berisi sedikit linen tidak terlalu renggang
+const SINGLE_MAX = 16; // sampai sekian baris cukup satu tabel selebar halaman
 
 const esc = (v) =>
   String(v ?? "")
@@ -11,140 +17,151 @@ const esc = (v) =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 
+/** Sewa dulu lalu RS, nomor urut berlanjut, tiap kelompok diawali baris pembatas */
+function buildRows(items) {
+  const groups = [
+    { label: "Linen Sewa", items: items.filter((i) => i.ownership === "Sewa") },
+    { label: "Linen RS", items: items.filter((i) => i.ownership !== "Sewa") },
+  ];
+  const rows = [];
+  let no = 0;
+  for (const g of groups) {
+    if (!g.items.length) continue;
+    rows.push({ divider: `${g.label} (${g.items.length} item)` });
+    for (const item of g.items) rows.push({ no: ++no, item });
+  }
+  return rows;
+}
+
+/** Kolom kiri diisi dulu; pembatas tidak tertinggal di dasar kolom kiri; dasar kedua kolom disamakan */
+function splitColumns(rows) {
+  if (rows.length <= SINGLE_MAX) return [rows];
+  let cut = Math.ceil(rows.length / 2);
+  if (rows[cut - 1].divider) cut -= 1;
+  const cols = [rows.slice(0, cut), rows.slice(cut)];
+  const max = Math.max(cols[0].length, cols[1].length);
+  for (const col of cols) while (col.length < max) col.push({ blank: true });
+  return cols;
+}
+
 export default function exportSerahTerimaLinenPDF(transactionData) {
   const { tx, global, rooms } = buildSerahTerimaExportData(transactionData);
 
   const printWindow = window.open("", "_blank", "width=950,height=1200");
   if (!printWindow) return false;
 
-  const kopSrc = new URL(kopSuratIkm, window.location.origin).href;
-  const pickupDateObj = new Date(tx.pickup_date);
-  const formattedPickupDate = isNaN(pickupDateObj) ? "—" : pickupDateObj.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
-  const deliveryDateObj = tx.delivery_date ? new Date(tx.delivery_date) : null;
-  const validDelivery = deliveryDateObj && !isNaN(deliveryDateObj);
-  const formattedDeliveryDate = validDelivery ? deliveryDateObj.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }) : "—";
-  const formattedDeliveryTime = validDelivery
-    ? deliveryDateObj.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(":", ".") + " WIB"
-    : "—";
+  const logoSrc = new URL(ikmLogo, window.location.origin).href;
+  const toDate = (v) => {
+    const d = v ? new Date(v) : null;
+    return d && !isNaN(d) ? d : null;
+  };
+  const fmtDate = (d) => d.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const fmtTime = (d) => d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }).replace(":", ".") + " WIB";
+  const fmtKg = (v) => Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 });
+  const pickup = toDate(tx.pickup_date);
+  const delivery = toDate(tx.delivery_date);
 
-  const infoLine = (label, value, width = 130, bold = true) =>
-    `<p style="margin: 0; display: flex; align-items: center;"><span style="width: ${width}px; font-weight: 700; color: #94a3b8;">${label}</span> <span style="color: #0f172a;${bold ? " font-weight: 700;" : ""}">${esc(value)}</span></p>`;
-
-  const kgExpressInfoHtml = (() => {
+  const infoHtml = (() => {
     const hasKg = tx.total_kg_valet != null && tx.total_kg_valet !== "";
     const hasExpress = Number(tx.is_express) === 1;
     const hasAgreement = Number(tx.billing_by_kg) === 1 && tx.kg_agreement != null;
-    if (!hasKg && !hasExpress && !hasAgreement) return "";
-    const fmt = (v) => Number(v).toLocaleString("id-ID", { maximumFractionDigits: 2 });
-    return [
-      infoLine("Total Kg:", hasKg ? fmt(tx.total_kg_valet) : "—"),
-      infoLine("Express:", hasExpress ? "Ya" : "Tidak"),
-      hasAgreement ? infoLine("Kg Minimum:", fmt(tx.kg_agreement)) : "",
-      hasAgreement ? infoLine("Total Kg Ditagihkan:", tx.kg_total != null ? fmt(tx.kg_total) : "—") : "",
-    ].join("");
+    const left = [
+      ["No Nota", tx.form_number || "—"],
+      ["Hari/Tanggal", pickup ? fmtDate(pickup) : "—"],
+    ];
+    const right = [["Pengiriman", delivery ? `${fmtDate(delivery)}, ${fmtTime(delivery)}` : "Belum dikirim"]];
+    if (hasKg || hasExpress || hasAgreement) {
+      right.push(["Total Kg / Express", `${hasKg ? fmtKg(tx.total_kg_valet) : "—"} / ${hasExpress ? "Ya" : "Tidak"}`]);
+    }
+    if (hasAgreement) {
+      left.push(["Kg Minimum", fmtKg(tx.kg_agreement)]);
+      right.push(["Kg Ditagihkan", tx.kg_total != null ? fmtKg(tx.kg_total) : "—"]);
+    }
+    const block = (list) =>
+      `<div>${list.map(([k, v]) => `<div class="line"><span>${k}</span><i>:</i><b>${esc(v)}</b></div>`).join("")}</div>`;
+    return `<div class="cols info">${block(left)}${block(right)}</div>`;
   })();
 
-  const renderSigImg = (sigSrc, pendingMsg) => {
-    if (pendingMsg) return `<span style="font-size: 8px; color: #94a3b8; font-style: italic;">${pendingMsg}</span>`;
-    if (sigSrc) return `<img src="${esc(sigSrc)}" style="max-height: 48px; max-width: 90%; object-fit: contain;" />`;
-    return '<span style="font-size: 8px; color: #94a3b8; font-style: italic;">(Belum Tanda Tangan)</span>';
+  const rowHtml = (row) => {
+    if (row.divider) return `<tr class="divider"><td colspan="5">${esc(row.divider)}</td></tr>`;
+    if (row.blank) return `<tr>${"<td></td>".repeat(5)}</tr>`;
+    const { item, no } = row;
+    const kotor = item.qty_kotor || 0;
+    const bersih = item.qty_bersih || 0;
+    const ket = [
+      tx.delivered && kotor > bersih ? `Kurang ${kotor - bersih}` : "",
+      item.notes && item.notes !== "—" ? item.notes : "",
+    ].filter(Boolean).join("; ");
+    return `<tr>
+      <td class="c">${no}</td>
+      <td><div class="fit">${esc(item.linen_name)}</div></td>
+      <td class="c q">${kotor}</td>
+      <td class="c q">${tx.delivered ? bersih : ""}</td>
+      <td><div class="fit">${esc(ket)}</div></td>
+    </tr>`;
   };
 
-  const stageStyle = {
-    pickup: { bg: "#e2efd8", color: "#1e4620" },
-    delivery: { bg: "#d9e1f2", color: "#1e2a4a" },
-  };
+  const tableHtml = (rows, widths) => `
+    <table class="items">
+      <colgroup>${widths.map((w) => (w ? `<col style="width:${w}mm">` : "<col>")).join("")}</colgroup>
+      <thead>
+        <tr><th rowspan="2">NO</th><th rowspan="2">JENIS LINEN</th><th colspan="2">JUMLAH</th><th rowspan="2">KET</th></tr>
+        <tr><th>KOTOR</th><th>BERSIH</th></tr>
+      </thead>
+      <tbody>${rows.map(rowHtml).join("")}</tbody>
+    </table>`;
 
-  const renderStageHtml = (stage, last) => {
-    const { bg, color } = stageStyle[stage.kind];
-    const n = stage.cols.length;
-    const colW = n === 3 ? "33.3%" : "50%";
-    const cells = (fn) => stage.cols.map((c, i) => fn(c, i < n - 1)).join("");
-    return `
-      <div class="sig-stage" style="border: 1.5px solid #0f172a; border-radius: 8px; overflow: hidden;${last ? "" : " margin-bottom: 15px;"}">
-        <div style="background: ${bg}; padding: 4px 10px; font-weight: 800; border-bottom: 1.5px solid #0f172a; color: ${color}; text-transform: uppercase; letter-spacing: 0.05em; font-size: 9px;">
-          ${esc(stage.title)}
-        </div>
-        <table style="width: 100%; border-collapse: collapse; text-align: center; font-weight: 700;">
-          <tr>${cells((c, border) => `<td style="width: ${colW}; ${border ? "border-right: 1.5px solid #0f172a; " : ""}padding: 4px; background: #f8fafc; font-size: 8px; text-transform: uppercase; border-bottom: 1.5px solid #0f172a;">${esc(c.label)}</td>`)}</tr>
-          <tr>${cells((c, border) => `<td style="${border ? "border-right: 1.5px solid #0f172a; " : ""}height: 55px; vertical-align: middle;">${renderSigImg(c.sig, stage.pending)}</td>`)}</tr>
-          <tr>${cells((c, border) => `<td style="${border ? "border-right: 1.5px solid #0f172a; " : ""}padding: 4px; border-top: 1.5px solid #0f172a; font-size: 8px; text-transform: uppercase;">(${esc(toTitleCase(c.name) || "—")})</td>`)}</tr>
-        </table>
-      </div>`;
-  };
+  const signTable = (title, cols) => `
+    <table class="sign">
+      <colgroup><col style="width:13mm">${cols.map(() => "<col>").join("")}</colgroup>
+      <tr><th colspan="${cols.length + 1}">${title}</th></tr>
+      <tr class="sub"><td></td>${cols.map((c) => `<td>${esc(c.caption)}</td>`).join("")}</tr>
+      <tr class="name"><td class="lbl">NAMA</td>${cols.map((c) => `<td><div class="fit">${esc(toTitleCase(c.name))}</div></td>`).join("")}</tr>
+      <tr class="paraf"><td class="lbl">PARAF</td>${cols
+        .map((c) => `<td>${c.pending ? `<i>${esc(c.pending)}</i>` : c.sig ? `<img src="${esc(c.sig)}" />` : ""}</td>`)
+        .join("")}</tr>
+    </table>`;
 
   const signaturesHtml = (unit) => {
-    const stages = signatureStages(tx, unit);
-    return `<div style="margin-top: 24px; font-size: 10px; color: #0f172a;">${stages.map((s, i) => renderStageHtml(s, i === stages.length - 1)).join("")}</div>`;
+    // cols[0] selalu Valet IKM, sisanya pihak RS (Petugas / Perawat)
+    const cols = signatureStages(tx, unit).flatMap((s) =>
+      s.cols.map((c, i) => {
+        const kind = s.kind === "pickup" ? "Kotor" : "Bersih";
+        return { ...c, ikm: i === 0, pending: s.pending, caption: i === 0 ? `Linen ${kind}` : `${kind} · ${c.label}` };
+      })
+    );
+    return `<div class="cols signs">
+      ${signTable("PETUGAS IKM LAUNDRY", cols.filter((c) => c.ikm))}
+      ${signTable("PETUGAS RS", cols.filter((c) => !c.ikm))}
+    </div>`;
   };
 
-  const rowsHtml = (items) =>
-    items
-      .map((item, idx) => {
-        const kotor = item.qty_kotor || 0;
-        const bersih = tx.delivered ? item.qty_bersih || 0 : 0;
-        const selisih = Math.max(0, kotor - bersih);
-        const td = 'style="padding: 10px 16px; border-right: 1px solid #0f172a; text-align: center; font-weight: 700;"';
-        return `
-        <tr style="color: #0f172a; border-bottom: 1px solid #0f172a;">
-          <td ${td}>${idx + 1}</td>
-          <td style="padding: 10px 16px; border-right: 1px solid #0f172a;">${esc(item.linen_name)}</td>
-          <td ${td}>${kotor}</td>
-          <td ${td}>${tx.delivered ? bersih : "—"}</td>
-          <td ${td}>${tx.delivered ? selisih : "—"}</td>
-          <td style="padding: 10px 16px; color: #475569; font-style: italic;">${esc(item.notes || "—")}</td>
-        </tr>`;
-      })
-      .join("");
-
-  const pageHtml = ({ subtitle, subtitleColor, titleSize, items, unit }) => `
-      <table class="print-frame">
-        <thead><tr><td><img src="${kopSrc}" class="kop" /></td></tr></thead>
-        <tfoot><tr><td><div class="page-bottom-space"></div></td></tr></tfoot>
-        <tbody><tr><td>
-        <div class="paper-content">
-          <div style="text-align: center; margin-top: -55px; margin-bottom: 15px;">
-            <h1 style="font-size: ${titleSize}px; font-weight: 900; letter-spacing: 0.05em; color: #0f172a; margin: 0; line-height: 1.1; text-transform: uppercase;">FORM SERAH TERIMA LINEN</h1>
-            <p style="font-size: 10.5px; font-weight: 800; color: ${subtitleColor}; margin-top: 5px; margin-bottom: 0; text-transform: uppercase; letter-spacing: 0.05em;">${esc(subtitle)}</p>
-            <p style="font-size: 9px; font-weight: 700; color: #64748b; margin-top: 4px; margin-bottom: 0; text-transform: uppercase; letter-spacing: 0.05em;">No. Form: ${esc(tx.form_number || "—")}</p>
-          </div>
-
-          <div style="display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #0f172a; font-size: 10.5px; font-weight: 600; color: #475569;">
-            <div style="display: flex; flex-direction: column; gap: 5px;">
-              ${infoLine("Kepada Yth:", tx.hospital_name || "Rumah Sakit")}
-              ${infoLine("Tanggal Pengambilan:", formattedPickupDate)}
-              ${kgExpressInfoHtml}
-            </div>
-            <div style="display: flex; flex-direction: column; gap: 5px; text-align: left;">
-              ${infoLine("Tanggal Pengiriman:", formattedDeliveryDate, 125, false)}
-              ${infoLine("Jam:", formattedDeliveryTime, 125, false)}
-            </div>
-          </div>
-
-          <div style="padding: 12px 0;">
-            <table class="items-table" style="width: 100%; text-align: left; border-collapse: collapse; border: 1px solid #0f172a; font-size: 10.5px; font-weight: 600;">
-              <thead>
-                <tr style="background-color: #f1f5f9; color: #0f172a; text-transform: uppercase; font-weight: 900; border-bottom: 1px solid #0f172a; font-size: 8.5px; letter-spacing: 0.05em;">
-                  <th style="padding: 8px 16px; border-right: 1px solid #0f172a; text-align: center; width: 44px;">NO</th>
-                  <th style="padding: 8px 16px; border-right: 1px solid #0f172a; text-align: center;">NAMA BARANG</th>
-                  <th style="padding: 8px 16px; border-right: 1px solid #0f172a; text-align: center; width: 80px;">KOTOR</th>
-                  <th style="padding: 8px 16px; border-right: 1px solid #0f172a; text-align: center; width: 80px;">BERSIH</th>
-                  <th style="padding: 8px 16px; border-right: 1px solid #0f172a; text-align: center; width: 80px;">SELISIH</th>
-                  <th style="padding: 8px 16px; text-align: center;">KETERANGAN</th>
-                </tr>
-              </thead>
-              <tbody>${rowsHtml(items)}</tbody>
-            </table>
-          </div>
-
+  const pageHtml = ({ roomName, items, unit }) => {
+    const columns = splitColumns(buildRows(items));
+    const tables =
+      columns.length === 1
+        ? tableHtml(columns[0], [12, 0, 24, 24, 52])
+        : `<div class="cols">${columns.map((c) => tableHtml(c, [7.5, 0, 12, 12, 17])).join("")}</div>`;
+    return `
+      <section class="page">
+        <div class="content">
+          <header>
+            <img class="logo" src="${logoSrc}" />
+            <h1>Formulir Serah Terima Linen</h1>
+            <h2>${esc(tx.hospital_name || "Rumah Sakit")}${roomName ? ` &mdash; Unit ${esc(roomName)}` : ""}</h2>
+          </header>
+          ${infoHtml}
+          ${tables}
           ${signaturesHtml(unit)}
         </div>
-        </td></tr></tbody>
-      </table>`;
+      </section>`;
+  };
 
+  // RS tanpa ruangan: rincian per unit hanya mengulang ringkasan, jadi cukup satu halaman
+  const hasRooms = rooms.some((r) => r.items.some((i) => i.room_id));
   const pages = [
-    pageHtml({ subtitle: "PT INTERSOLUSI KARYA MANDIRI", subtitleColor: "#126776", titleSize: 20, items: global, unit: null }),
-    ...rooms.map((room) => pageHtml({ subtitle: `Unit: ${room.name}`, subtitleColor: "#1ea59e", titleSize: 18, items: room.items, unit: room.unit })),
+    pageHtml({ items: global, unit: null }),
+    ...(hasRooms ? rooms.map((room) => pageHtml({ roomName: room.name, items: room.items, unit: room.unit })) : []),
   ].join("");
 
   const htmlContent = `<!DOCTYPE html>
@@ -154,34 +171,84 @@ export default function exportSerahTerimaLinenPDF(transactionData) {
       <title>Form Serah Terima - ${esc(tx.form_number || "Linen")}</title>
       <link rel="preconnect" href="https://fonts.googleapis.com">
       <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-      <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+      <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
       <style>
-        @page { size: A4; margin: 0mm; }
+        @page { size: ${PAGE_W}mm ${PAGE_H}mm; margin: 0; }
         * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-        body {
-          font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-          color: #0f172a; background: #ffffff; margin: 0; padding: 0; font-size: 11px; line-height: 1.4;
-        }
-        .paper-content { padding: 0 15mm 15mm 15mm; }
-        @media print { html, body { margin: 0 !important; padding: 0 !important; background: #ffffff; } }
-        /* Satu formulir = satu tabel cetak: kop di thead diulang di setiap halaman */
-        .print-frame { width: 210mm; margin: 0 auto; border-collapse: collapse; }
-        .print-frame > thead > tr > td, .print-frame > tbody > tr > td, .print-frame > tfoot > tr > td { padding: 0; }
-        .print-frame > thead { display: table-header-group; }
-        .print-frame > tfoot { display: table-footer-group; }
-        .print-frame ~ .print-frame { break-before: page; page-break-before: always; }
-        .kop { width: 100%; display: block; }
-        .page-bottom-space { height: 14mm; }
-        .items-table thead { display: table-header-group; }
-        .items-table tr { break-inside: avoid; page-break-inside: avoid; }
-        .sig-stage { break-inside: avoid; page-break-inside: avoid; }
+        html, body { margin: 0; padding: 0; background: #fff; }
+        body { font-family: 'Plus Jakarta Sans', 'Segoe UI', Roboto, sans-serif; color: #0f172a; line-height: 1.15; }
+        .page { --row: 1mm; --fs: 0.7mm; position: relative; width: ${PAGE_W}mm; height: ${PAGE_H - 0.5}mm; margin: 0 auto; overflow: hidden; break-inside: avoid; }
+        .page + .page { break-before: page; }
+        header { position: relative; height: 16mm; display: flex; flex-direction: column; justify-content: center; }
+        .logo { position: absolute; left: 0; top: 0; height: 16mm; }
+        .content { position: relative; padding: 9mm 10mm 0; }
+        h1, h2 { margin: 0; text-align: center; text-transform: uppercase; font-weight: 800; }
+        h1 { font-size: 5.4mm; letter-spacing: 0.02em; }
+        h2 { font-size: 3.7mm; color: #126776; margin-top: 1mm; }
+        .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5mm; align-items: start; }
+        .info { margin: 4mm 0 2.5mm; font-size: 2.9mm; }
+        .info .line { display: flex; padding: 0.35mm 0; white-space: nowrap; }
+        .info span { width: 27mm; color: #64748b; font-weight: 600; }
+        .info i { width: 3mm; font-style: normal; color: #64748b; }
+        /* Garis per sel (bukan collapse) supaya tepi tabel rata saat dicetak */
+        table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+        th, td { border: 0 solid #0f172a; border-width: 0 0.3mm 0.3mm 0; padding: 0 1.2mm; vertical-align: middle; }
+        thead tr:first-child th, .sign tr:first-child th { border-top-width: 0.3mm; }
+        thead tr:first-child th:first-child, .items tbody td:first-child, .sign tr > :first-child { border-left-width: 0.3mm; }
+        .items { font-size: var(--fs); }
+        .items th { font-size: 2.4mm; font-weight: 800; height: 4.2mm; text-align: center; background: #eef2f7; padding: 0; }
+        .items tbody td { height: var(--row); font-weight: 500; }
+        .items td.c { text-align: center; padding: 0; }
+        .items td.q { font-weight: 800; }
+        .items .fit { max-height: calc(var(--row) * 0.83); }
+        .items tr.divider td { background: #126776; color: #fff; font-weight: 800; text-align: center; text-transform: uppercase; letter-spacing: 0.06em; }
+        .signs { margin-top: 3mm; }
+        .sign { font-size: 2.6mm; text-align: center; }
+        .sign th { font-weight: 800; height: 4.6mm; background: #eef2f7; }
+        .sign .lbl { font-weight: 800; padding: 0; }
+        .sign .sub td { height: 3.8mm; font-size: 2.1mm; color: #475569; font-weight: 600; padding: 0; }
+        .sign .name td { height: 5.4mm; font-weight: 700; }
+        .sign .name .fit { max-height: 4.8mm; }
+        .sign .paraf td { height: 14mm; padding: 0; }
+        .sign .paraf img { max-height: 12.5mm; max-width: 92%; object-fit: contain; display: block; margin: 0 auto; }
+        .sign .paraf i { font-size: 2.1mm; color: #94a3b8; }
       </style>
     </head>
     <body>
       ${pages}
       <script>
-        // Tunggu kop & TTD selesai dimuat sebelum dialog cetak
-        window.addEventListener('load', function () { setTimeout(function () { window.print(); window.close(); }, 350); });
+        var MM = 96 / 25.4, BOTTOM = 8 * MM;
+        // Tinggi baris = sisa ruang halaman dibagi jumlah baris, jadi berapa pun linennya tetap satu halaman
+        function fitRows() {
+          document.querySelectorAll('.page').forEach(function (page) {
+            var bodies = page.querySelectorAll('.items tbody'), n = 1;
+            bodies.forEach(function (b) { n = Math.max(n, b.rows.length); });
+            page.querySelectorAll('.items tbody').forEach(function (b) { b.style.display = 'none'; });
+            var rest = page.clientHeight - page.querySelector('.content').offsetHeight - BOTTOM;
+            bodies.forEach(function (b) { b.style.display = ''; });
+            var row = Math.min(${MAX_ROW} * MM, rest / n);
+            page.style.setProperty('--row', row + 'px');
+            page.style.setProperty('--fs', Math.min(3.1 * MM, row * 0.72) + 'px');
+          });
+        }
+        // Teks panjang dikecilkan sampai muat di selnya, tidak dipotong dan tidak menambah tinggi baris
+        function fitText() {
+          document.querySelectorAll('.fit').forEach(function (el) {
+            var size = parseFloat(getComputedStyle(el).fontSize);
+            while (size > 3 && (el.scrollWidth > el.clientWidth + 0.5 || el.scrollHeight > el.clientHeight)) {
+              size -= 0.25;
+              el.style.fontSize = size + 'px';
+            }
+          });
+        }
+        // Tunggu font, logo & TTD selesai dimuat sebelum dialog cetak
+        window.addEventListener('load', function () {
+          document.fonts.ready.then(function () {
+            fitRows();
+            fitText();
+            setTimeout(function () { window.print(); window.close(); }, 350);
+          });
+        });
       </script>
     </body>
     </html>`;

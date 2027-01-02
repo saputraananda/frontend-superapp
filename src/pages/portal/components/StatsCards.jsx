@@ -152,6 +152,7 @@ export default function StatsCards({ companyId }) {
                         actual_customer: res.data.actual_customer || 0,
                         target_customer: res.data.target_customer || 0,
                         percentage: res.data.percentage || 0,
+                        year: res.data.year,
                     });
                 }
             } catch (error) {
@@ -357,7 +358,7 @@ export default function StatsCards({ companyId }) {
                                     </div>
                                 </div>
                                 <p className="text-[10px] text-slate-500">
-                                    Target 2026: <span className="font-semibold text-slate-700">{customerData.target_customer.toLocaleString('id-ID')}</span> {isIkm ? "RS" : "pelanggan"}
+                                    Target {customerData.year || new Date().getFullYear()}: <span className="font-semibold text-slate-700">{customerData.target_customer.toLocaleString('id-ID')}</span> {isIkm ? "RS" : "pelanggan"}
                                 </p>
                             </div>
 
@@ -373,7 +374,7 @@ export default function StatsCards({ companyId }) {
 
                                 <div className="flex items-center justify-between">
                                     <p className="text-[10px] text-slate-600">
-                                        Sisa <span className="font-bold text-[var(--p-a2d,#C25E00)]">{(customerData.target_customer - customerData.actual_customer).toLocaleString('id-ID')}</span> lagi! 🎯
+                                        Sisa <span className="font-bold text-[var(--p-a2d,#C25E00)]">{Math.max(customerData.target_customer - customerData.actual_customer, 0).toLocaleString('id-ID')}</span> lagi! 🎯
                                     </p>
                                 </div>
                             </div>
